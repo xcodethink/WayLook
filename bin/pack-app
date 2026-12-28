@@ -1,0 +1,28 @@
+#!/bin/sh
+# Packs into <app> what it needs besides its own program and word list: the scripts it runs, in
+# Contents/Resources/scripts (arch_scan.mjs, the plan rules in plan/, and the command line tools the app points to,
+# bin/board-*), and the frameworks its program loads from the app (@rpath/*.framework, see Package.swift), in
+# Contents/Frameworks, copied from where SwiftPM built them (.build/release). Any copy already there is replaced. An
+# app that carries them works away from the repository it was built from.
+#   bin/pack-app <path to WayLook.app>
+# Sign the app after this; files added to a signed app break its signature.
+set -eu
+src=$(cd "$(dirname "$0")/.." && pwd)
+app=${1:?usage: bin/pack-app <path to WayLook.app>}
+[ -d "$app/Contents" ] || { echo "not an app: $app" >&2; exit 1; }
+dest=$app/Contents/Resources/scripts
+new=$(mktemp -d "${TMPDIR:-/tmp}/pack-app.XXXXXX")
+mkdir -p "$new/scripts/bin"
+cp "$src/arch_scan.mjs" "$new/scripts/"
+ditto "$src/plan" "$new/scripts/plan"
+for t in board-card board-finding board-health board-statusline; do cp -p "$src/bin/$t" "$new/scripts/bin/"; done
+mkdir -p "$app/Contents/Resources"
+[ -e "$dest" ] && mv "$dest" "$new/replaced"
+mv "$new/scripts" "$dest"
+fw=$app/Contents/Frameworks
+[ -e "$fw" ] && mv "$fw" "$new/replaced-frameworks"
+for f in $(otool -L "$app/Contents/MacOS/BoardApp" | sed -n 's|^[[:space:]]*@rpath/\([^/]*\.framework\)/.*|\1|p'); do
+  [ -d "$src/.build/release/$f" ] || { echo "the program loads $f, but $src/.build/release has none" >&2; exit 1; }
+  mkdir -p "$fw"
+  ditto "$src/.build/release/$f" "$fw/$f"
+done

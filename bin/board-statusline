@@ -1,0 +1,330 @@
+#!/usr/bin/env python3
+"""board-statusline: hands Claude Code's status line input on unchanged, and keeps the quota numbers for WayLook.
+
+Claude Code runs one status line command and hands it a JSON object on stdin after each reply. For accounts on a
+Claude.ai plan that object carries rate_limits: the 5-hour and 7-day windows, each with used_percentage (0-100) and
+resets_at (Unix seconds). This script goes in front of whatever status line command was there:
+
+    board-statusline | <the command that was there>
+
+1. It reads all of stdin and writes it back to stdout unchanged, first, so the command after it gets exactly what
+   Claude Code sent and whatever that command prints stays the status line.
+2. Then, only when rate_limits is there, it writes those numbers (and nothing else from the input: no session,
+   folder, model, cost or account) to <data folder>/cache/claude-limits/<account>.json, which the Allowance page
+   reads. <account> is "default" for ~/.claude, else the name of the account's folder (<name>/.claude, as the app's
+   Accounts folder holds them), as the path spells it: a link is not followed, because the app lists the Accounts
+   folder by the names in it. That name has to be letters of any language (with their accents and other marks,
+   however they are written), digits, ".", "_" and "-", start with a letter or digit, and not be "default" in any
+   case, which is the main account's; for any other name nothing is written.
+
+It never prints to stderr and always exits 0: whatever goes wrong here must not touch the status line.
+The data folder is the one the app uses (Settings, else the default).
+Runs on the python3 that comes with macOS (3.9) as well as newer ones.
+
+Putting it in front, and taking it out again (the user runs these; nothing runs them by itself):
+
+    board-statusline --show        print the status line setting now and what --install would make it; changes nothing
+    board-statusline --install     keep a copy of the status line setting in <data>/backup/, then put this script in
+                                   front of the command that was there (only that one setting is changed; every other
+                                   byte of settings.json stays as it was)
+    board-statusline --uninstall   put the status line setting back to the copy --install kept
+
+--settings <file> works on another settings.json (default: ~/.claude/settings.json, which accounts whose settings.json
+links to it share). With no settings.json yet, --install makes one holding only the status line; if the folder it would
+go in is not there either, --install writes nothing at all and says so. A settings.json that is not in the layout
+Claude Code writes (indent 2) is left alone by --install and --uninstall; --show says so.
+Run by hand without any of these, it prints how to use it.
+"""
+import json
+import os
+import plistlib
+import pwd
+import shlex
+import sys
+import tempfile
+import time
+import unicodedata
+
+VERSION = 1
+
+USAGE = """用法：
+  bin/board-statusline --show        看状态栏设置现在是什么、--install 会改成什么（什么都不改）
+  bin/board-statusline --install     接到状态栏命令前面（先存一份原来的设置）
+  bin/board-statusline --uninstall   改回 --install 存下的那份
+  再加上 --settings <文件>，改的是另一份 settings.json（默认是 ~/.claude/settings.json）。
+不带这些时，它读 Claude Code 每次回复后交给状态栏命令的内容；接上以后由 Claude Code 运行，不用自己跑。"""
+
+
+def main() -> None:
+    try:
+        raw = sys.stdin.buffer.read()
+    except (AttributeError, OSError):
+        raw = b""
+    try:
+        sys.stdout.buffer.write(raw)
+        sys.stdout.buffer.flush()
+    except OSError:
+        pass
+    try:
+        keep(raw)
+    except Exception:
+        pass
+    # Leave without Python's own last flush: when the command after this one has already gone, that flush would print
+    # a BrokenPipeError on stderr and exit 120.
+    os._exit(0)
+
+
+def real_home() -> str:
+    # HOME can be changed for an account's session; the board's data folder lives in the user's own home.
+    try:
+        return pwd.getpwuid(os.getuid()).pw_dir
+    except KeyError:
+        return os.path.expanduser("~")
+
+
+def setting(home: str, key: str) -> str:
+    """A folder from the app's settings file, as bin/board-card reads it, but from the file itself: this runs after
+    every reply, and the defaults command costs more than the rest of the script."""
+    def read(domain: str) -> dict:
+        try:
+            with open(os.path.join(home, "Library", "Preferences", domain + ".plist"), "rb") as f:
+                v = plistlib.load(f)
+            return v if isinstance(v, dict) else {}
+        except (OSError, plistlib.InvalidFileException, ValueError):
+            return {}
+    v = read("io.wayjet.waylook").get(key)
+    return os.path.expanduser(v) if isinstance(v, str) and v else ""
+
+
+def data_dir(home: str) -> str:
+    return setting(home, "dataFolder") or os.path.join(home, "Library", "Application Support", "WayLook")
+
+
+def account(home: str) -> str:
+    conf = os.environ.get("CLAUDE_CONFIG_DIR", "").strip() or os.path.join(os.environ.get("HOME") or home, ".claude")
+    conf = os.path.expanduser(conf)
+    if os.path.realpath(conf) == os.path.realpath(os.path.join(home, ".claude")):
+        return "default"
+    # The name as the path spells it, links not followed: the app knows the account by the name in the Accounts folder.
+    conf = os.path.normpath(os.path.abspath(conf))
+    name = os.path.basename(os.path.dirname(conf)) if os.path.basename(conf) == ".claude" else os.path.basename(conf)
+    return name if usable(name) else ""
+
+
+def usable(name: str) -> bool:
+    """Whether a name can be used as the file name: letters of any language with their marks (an accent written as a
+    letter plus a combining mark counts too), digits, ".", "_", "-", up to 64 characters, starting with a letter or
+    digit; and not "default" in any case, the main account's file."""
+    if not name or len(name) > 64 or not name[0].isalnum() or name.casefold() == "default":
+        return False
+    return all(c.isalnum() or c in "._-" or unicodedata.category(c).startswith("M") for c in name)
+
+
+def window(x):
+    if not isinstance(x, dict):
+        return None
+    used, reset = x.get("used_percentage"), x.get("resets_at")
+    if isinstance(used, bool) or isinstance(reset, bool):
+        return None
+    if not isinstance(used, (int, float)) or not isinstance(reset, (int, float)) or used < 0 or reset <= 0:
+        return None
+    return {"used": round(float(used), 2), "resets_at": int(reset)}
+
+
+def keep(raw: bytes) -> None:
+    if b'"rate_limits"' not in raw:
+        return
+    rl = json.loads(raw).get("rate_limits")
+    if not isinstance(rl, dict):
+        return
+    week, five = window(rl.get("seven_day")), window(rl.get("five_hour"))
+    if week is None and five is None:
+        return
+    home = real_home()
+    name = account(home)
+    if not name:
+        return
+    folder = os.path.join(data_dir(home), "cache", "claude-limits")
+    path = os.path.join(folder, name + ".json")
+    now = int(time.time())
+    try:
+        with open(path, encoding="utf-8") as f:
+            old = json.load(f)
+        # The same numbers written under a minute ago: nothing to do (this runs after every reply).
+        if old.get("seven_day") == week and old.get("five_hour") == five and 0 <= now - int(old.get("at", 0)) < 60:
+            return
+    except (OSError, ValueError, TypeError, AttributeError):
+        pass
+    os.makedirs(folder, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=folder, prefix="." + name + ".", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump({"v": VERSION, "at": now, "seven_day": week, "five_hour": five}, f)
+        os.replace(tmp, path)
+    finally:
+        if os.path.exists(tmp):
+            os.unlink(tmp)
+
+
+# ---------------------------------------------------------------- putting it in front, taking it out
+
+MARK = "board-statusline"
+
+
+def wrapped(original: str) -> str:
+    """The status line command with this script in front. If the script is gone, or python3 cannot start, `cat`
+    passes the input on instead, so the command after it still gets it."""
+    me = os.path.realpath(__file__)
+    q = "'" + me.replace("'", "'\\''") + "'"
+    if not original.strip():
+        # Nothing was there: keep the status line empty, as it was.
+        return "{ [ -r " + q + " ] && python3 -I " + q + " || cat; } >/dev/null"
+    return "{ [ -r " + q + " ] && python3 -I " + q + " || cat; } | { " + original + "\n}"
+
+
+def layout(d, raw: str):
+    """Which of the two layouts Claude Code writes this file is in (indent 2, non-ASCII kept or escaped), or None."""
+    for ascii_only in (False, True):
+        out = json.dumps(d, indent=2, ensure_ascii=ascii_only)
+        if raw in (out, out + "\n"):
+            return ascii_only
+    return None
+
+
+def load(path: str):
+    """The file's text and its settings; ("", {}) when there is no such file yet."""
+    try:
+        raw = open(path, encoding="utf-8").read()
+    except FileNotFoundError:
+        return "", {}
+    try:
+        d = json.loads(raw)
+    except ValueError:
+        raise SystemExit("settings.json 不是合法的 JSON，没改它：" + path)
+    if not isinstance(d, dict):
+        raise SystemExit("settings.json 里不是一组设置，没改它：" + path)
+    return raw, d
+
+
+def save(path: str, raw_before: str, d) -> None:
+    # Written back in the layout it was in (a new file: indent 2, non-ASCII kept, a newline at the end).
+    ascii_only = bool(layout(json.loads(raw_before), raw_before)) if raw_before else False
+    out = json.dumps(d, indent=2, ensure_ascii=ascii_only) + ("\n" if not raw_before or raw_before.endswith("\n") else "")
+    real = os.path.realpath(path)
+    if not os.path.isdir(os.path.dirname(real)):
+        raise SystemExit("找不到文件夹 " + os.path.dirname(real) + "，没改。")
+    fd, tmp = tempfile.mkstemp(dir=os.path.dirname(real), prefix=".settings.", suffix=".tmp")
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        f.write(out)
+    # The new file keeps the old one's permissions (mkstemp makes it 0600).
+    os.chmod(tmp, os.stat(real).st_mode & 0o7777 if os.path.exists(real) else 0o644)
+    os.replace(tmp, real)
+
+
+def command_of(d) -> str:
+    s = d.get("statusLine")
+    return s.get("command", "") if isinstance(s, dict) and s.get("type", "command") == "command" else ""
+
+
+def setup(argv) -> int:
+    home = real_home()
+    if "--settings" in argv:
+        i = argv.index("--settings") + 1
+        if i >= len(argv) or argv[i].startswith("--"):
+            raise SystemExit("--settings 后面要跟一份 settings.json 的路径，没改。")
+        path = argv[i]
+    else:
+        path = os.path.join(home, ".claude", "settings.json")
+    backups = os.path.join(data_dir(home), "backup")
+    raw, d = load(path)
+    # Written back in the layout it is in; a file in any other layout is left alone rather than reformatted.
+    fits = not raw or layout(d, raw) is not None
+    now_cmd = command_of(d)
+    # The folder settings.json is in (or would go in). --install writes nothing, not even the kept copy, without it.
+    where = os.path.dirname(os.path.realpath(path))
+    if "--show" in argv:
+        print("状态栏设置现在是：")
+        print(json.dumps(d.get("statusLine"), indent=2, ensure_ascii=False) if "statusLine" in d else "（没有设）")
+        if not raw and not os.path.isdir(where):
+            print("（找不到文件夹 " + where + "，--install 什么都不会写。）")
+            return 0
+        if not raw:
+            print("（还没有 " + path + "，--install 会建一份，里面只有状态栏这一项。）")
+        if not fits:
+            print("\n这份 settings.json 的排版不是 Claude Code 写的那种，--install 和 --uninstall 都不会改它。")
+        elif MARK in now_cmd:
+            print("\n已经接上了，--install 不会再改。")
+        else:
+            print("\n--install 会把 command 改成：")
+            print(wrapped(now_cmd))
+            if raw:
+                print("\n其余设置一字不变。")
+        return 0
+    if not fits:
+        raise SystemExit("settings.json 的排版不是 Claude Code 写的那种，没改它（改了会动到别的行）。"
+                         + ("\n--install 存下的原设置在 " + backups + " 里，可以照着手动改回。" if "--uninstall" in argv else ""))
+    if "--install" in argv:
+        if MARK in now_cmd:
+            print("已经接上了，没改。")
+            return 0
+        if isinstance(d.get("statusLine"), dict) and d["statusLine"].get("type", "command") != "command":
+            raise SystemExit("状态栏设置不是命令，没改。")
+        if not os.path.isdir(where):
+            raise SystemExit("找不到文件夹 " + where + "，没改，也没存备份。")
+        os.makedirs(backups, exist_ok=True)
+        stamp = time.strftime("statusline-before-%Y%m%d-%H%M%S")
+        n = 0
+        while True:
+            # Never over an earlier copy: two installs in one second get -00, -01, … so the names still sort by time.
+            keep_at = os.path.join(backups, stamp + "-%02d.json" % n)
+            try:
+                fd = os.open(keep_at, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+                break
+            except FileExistsError:
+                n += 1
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump({"settings": os.path.realpath(path), "had": "statusLine" in d, "statusLine": d.get("statusLine")},
+                      f, ensure_ascii=False, indent=2)
+        new = dict(d.get("statusLine") or {"type": "command"})
+        new["type"] = "command"
+        new["command"] = wrapped(now_cmd)
+        d["statusLine"] = new
+        save(path, raw, d)
+        print("接上了。原来的设置存在 " + keep_at)
+        print("改回去：bin/board-statusline --uninstall" + (" --settings " + shlex.quote(path) if "--settings" in argv else ""))
+        return 0
+    if "--uninstall" in argv:
+        if MARK not in now_cmd:
+            print("状态栏现在没有接这个脚本，没改。")
+            return 0
+        mine = os.path.realpath(path)
+        kept = []
+        for n in sorted(os.listdir(backups)) if os.path.isdir(backups) else []:
+            if n.startswith("statusline-before-") and n.endswith(".json"):
+                try:
+                    b = json.load(open(os.path.join(backups, n), encoding="utf-8"))
+                except (OSError, ValueError):
+                    continue
+                if b.get("settings") == mine:
+                    kept.append((n, b))
+        if not kept:
+            raise SystemExit("找不到 --install 存下的原设置（" + backups + "），没改。")
+        name, b = kept[-1]
+        if b.get("had"):
+            d["statusLine"] = b.get("statusLine")
+        else:
+            d.pop("statusLine", None)
+        save(path, raw, d)
+        print("改回去了，用的是 " + os.path.join(backups, name))
+        return 0
+    return 2
+
+
+if __name__ == "__main__":
+    if any(a in sys.argv for a in ("--show", "--install", "--uninstall")):
+        sys.exit(setup(sys.argv))
+    if sys.argv[1:] or (sys.stdin is not None and sys.stdin.isatty()):
+        # Run by hand: say how to use it, rather than wait for input only Claude Code sends.
+        print(USAGE)
+        sys.exit(0 if sys.argv[1:] in ([], ["-h"], ["--help"]) else 2)
+    main()

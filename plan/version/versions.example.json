@@ -1,0 +1,58 @@
+{
+  "project": "示例项目",
+  "product_goal": "让家里养花的人不再忘记浇水, 也不会浇得太勤",
+  "mode": "building",
+  "rules": { "cycle_days": 14, "max_items": 7, "max_extend_days": 3 },
+  "versions": [
+    {
+      "id": "v1.0",
+      "title": "能记下每盆植物",
+      "goal": "任何人能把家里的植物一盆盆记下来, 打开 App 就看到今天哪几盆该浇水",
+      "status": "released",
+      "approved_on": "2026-11-16",
+      "start": "2026-11-16",
+      "deadline": "2026-11-30",
+      "not_doing": ["账号登录", "提醒通知"],
+      "risks": ["无已知风险"],
+      "items": [
+        { "id": "A1", "title": "添加一盆植物: 名字、照片、几天浇一次", "status": "accepted", "accept": ["打开 App, 点『加一盆』, 填『绿萝』、拍一张照片、选『每 3 天』", "保存后首页出现这盆绿萝和它的照片"], "checks": ["npm test -- plant-add"], "added_on": "2026-11-16", "done_on": "2026-11-22", "accepted_on": "2026-11-23", "evidence": "docs/releases/2026-11-22-添加植物.md", "accept_source": "A1 我验过了" },
+        { "id": "A2", "title": "首页列出今天该浇水的植物", "status": "accepted", "accept": ["加两盆植物, 一盆今天该浇, 一盆明天才浇", "首页『今天浇水』里只有今天该浇的那一盆"], "checks": ["npm test -- today-list"], "added_on": "2026-11-16", "done_on": "2026-11-25", "accepted_on": "2026-11-26", "evidence": "docs/releases/2026-11-25-今天浇水.md", "accept_source": "A2 也可以了" },
+        { "id": "A3", "title": "和家人共享同一份植物清单", "status": "cut", "note": "共享要先有账号, 这一版没有账号", "added_on": "2026-11-16" }
+      ],
+      "changes": [
+        { "on": "2026-11-24", "kind": "cut", "item": "A3", "reason": "共享要先有账号, 本版做不了", "by": "负责人", "source": "共享这一版不做了, 先放停车场", "to": "P1", "online_state": "没上线" },
+        { "on": "2026-11-29", "kind": "release", "reason": "A1、A2 都验收了, A3 已砍", "by": "负责人", "source": "v1.0 收尾吧" }
+      ],
+      "review": { "through": 2, "on": "2026-11-29", "source": "看过了" },
+      "release": { "on": "2026-11-29", "tag": "v1.0", "notes": "docs/releases/2026-11-29-v1.0.md" },
+      "retro": "按期收尾。砍了 1 项 (A3)。下一版验收步骤要写得更具体。"
+    },
+    {
+      "id": "v1.1",
+      "title": "按时提醒",
+      "goal": "到了该浇水的那天手机会提醒, 浇完在提醒里点一下就记下了",
+      "status": "active",
+      "approved_on": "2026-12-07",
+      "start": "2026-12-07",
+      "deadline": "2026-12-21",
+      "not_doing": ["账号登录", "安卓 App", "改首页设计"],
+      "risks": ["用户可能关掉了系统通知"],
+      "items": [
+        { "id": "B1", "title": "该浇水那天早上 9 点收到通知", "status": "accepted", "accept": ["加一盆今天该浇的植物, 把手机时间调到早上 8:59", "9 点整收到通知『绿萝该浇水了』"], "checks": ["npm test -- reminder"], "added_on": "2026-12-07", "done_on": "2026-12-10", "accepted_on": "2026-12-11", "evidence": "docs/releases/2026-12-10-浇水提醒.md", "accept_source": "B1 我验过了, 可以" },
+        { "id": "B2", "title": "在通知里点『浇好了』就记下这次浇水", "status": "done", "accept": ["收到浇水通知后点『浇好了』", "打开这盆植物, 最近一次浇水是刚才, 下次浇水日往后推了 3 天"], "checks": ["npm test -- reminder-action", "CI: ci.yml"], "added_on": "2026-12-07", "done_on": "2026-12-13", "evidence": "docs/releases/2026-12-13-通知里记浇水.md" },
+        { "id": "B3", "title": "每盆植物能看到最近 30 天的浇水记录", "status": "doing", "accept": ["打开一盆浇过几次的植物, 看到每次浇水的日期, 按时间倒序"], "checks": ["npm test -- water-history"], "added_on": "2026-12-07" },
+        { "id": "B4", "title": "按季节自动调整浇水间隔", "status": "todo", "optional": true, "accept": ["在设置里打开『按季节调整』", "把手机日期调到 7 月, 每 3 天浇一次的植物变成每 2 天"], "checks": ["npm test -- season"], "added_on": "2026-12-07" },
+        { "id": "B5", "title": "删除一盆植物", "status": "todo", "accept": ["在植物页点『删除』, 确认后首页和提醒里都不再有它"], "checks": ["npm test -- plant-delete"], "added_on": "2026-12-09" }
+      ],
+      "changes": [
+        { "on": "2026-12-09", "kind": "add", "item": "B5", "reason": "送人或枯了的植物删不掉, 会一直提醒", "by": "负责人", "source": "这一版加上删除植物" }
+      ],
+      "review": { "through": 1, "on": "2026-12-09", "source": "看过了" },
+      "retro": ""
+    }
+  ],
+  "parking_lot": [
+    { "id": "P1", "on": "2026-11-24", "idea": "和家人共享同一份植物清单", "from": "v1.0 砍掉的 A3", "taken_into": "" },
+    { "id": "P2", "on": "2026-12-12", "idea": "浇水记录导出成表格", "from": "做 B3 时冒出来的", "taken_into": "" }
+  ]
+}

@@ -1,0 +1,192 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "versions.schema.json",
+  "title": "Version contract (docs/versions.json)",
+  "description": "One per project. It is the single source of truth for this project's 'what this version will do, how far it has got, and when it wraps up'. The board (versions-lib.mjs) reads it and its git history to work out progress, health and drift. The board goes by 'the snapshot from the approval commit + the difference each later commit made + whether each difference has an owner-approved record', not just by what the file says now. For the rules, see version-rules.md in the same folder. The AI edits it; the owner doesn't edit it by hand.",
+  "type": "object",
+  "required": ["project", "versions"],
+  "properties": {
+    "project": { "type": "string", "description": "Project name (the same as the project folder name)" },
+    "product_goal": { "type": "string", "description": "One sentence: whom this product will finally let get what done. Every version serves it." },
+    "mode": {
+      "type": "string",
+      "enum": ["building", "maintenance", "paused"],
+      "default": "building",
+      "description": "building = moving forward version by version · maintenance = maintenance period, fixing problems only, no new features (no 'no version contract' warning, but feature commits count as off plan) · paused = paused, the board doesn't nag. Can't be changed while a version is active (to stop that version, write a cancel record)."
+    },
+    "rules": {
+      "type": "object",
+      "description": "Optional; overrides the default rules. The defaults are in version-rules.md. Can't be changed while a version is active (the board marks a change red); make the change before the next version is approved. If non-default rules are used, tell the owner when planning.",
+      "properties": {
+        "cycle_days": { "type": "integer", "minimum": 3, "maximum": 42, "description": "Default length of a version (days). Default 14." },
+        "max_items": { "type": "integer", "minimum": 1, "maximum": 12, "description": "The most items a version may have. Default 7." },
+        "max_extend_days": { "type": "integer", "minimum": 0, "maximum": 14, "description": "The most days one extension may add. Default 3. A version can be extended only once, and only for rework the owner sent back." }
+      }
+    },
+    "product_type": { "type": "string", "enum": ["app_ios", "app_mac", "app_android", "web", "api", "lib", "internal"], "description": "Planning layer (optional, as are the fields below): product type. Decides the public version number format, whether release candidate and review can be skipped, and whether a hotfix takes the release line. state written but this missing → yellow." },
+    "success": { "description": "Planning layer: the end point — what it looks like when it has succeeded, ideally with a measurable number." },
+    "stop_if": { "description": "Planning layer: what situation means stopping to rethink." },
+    "assumptions": { "type": "array", "description": "Planning layer: the assumptions this plan depends on." },
+    "scope": { "type": "array", "description": "Planning layer: the overall scope, each block { id, title }. Every block needs items that do it (the item sets module), and every item must belong to some block.", "items": { "type": "object", "required": ["id", "title"] } },
+    "phases": {
+      "type": "array",
+      "description": "Planning layer: phases. Each phase fills in all of inputs / outputs / owner / approver / acceptance; every input must have a source that can be found, and the order must match 'who uses whose output'. See version-rules.md, section 11.",
+      "items": { "type": "object", "required": ["id", "title"], "properties": {
+        "id": { "type": "string" }, "title": { "type": "string" },
+        "kind": { "type": "string", "enum": ["once", "per_batch", "loop"], "description": "done once / once per batch / loop (a loop must set stop_when)" },
+        "inputs": { "type": "array", "description": "Each one { name, from (phase id / prerequisite id / given = given by the owner), as, optional, note, hidden }" },
+        "outputs": { "type": "array", "items": { "type": "string" } }, "final_outputs": { "type": "array", "items": { "type": "string" }, "description": "End products; nothing later needs to use them" },
+        "owner": { "type": "string" }, "approver": { "type": "string" }, "exit": { "type": "array", "description": "Acceptance conditions" },
+        "loops_to": { "type": "array", "items": { "type": "string" } }, "stop_when": { "type": "string" }, "tolerance": { "type": "string", "description": "Tolerance: how large a deviation must make you stop and report" },
+        "rework_to": { "type": "string", "description": "Which phase rework goes back to (must come before this one)" },
+        "gate": { "type": "object", "description": "Phase gate { result: pass|conditional|rework|stop, on, source (the owner's own words), fix_by, fixed_on }; a conditional pass must say by what date the gaps are filled" } } }
+    },
+    "prereqs": {
+      "type": "array",
+      "description": "Planning layer: environment prerequisites (accounts, keys, payments, domains, external reviews). Say who handles each one, how many days ahead, and how to verify it; items refer to them with needs.",
+      "items": { "type": "object", "required": ["id", "title"], "properties": {
+        "id": { "type": "string" }, "title": { "type": "string" }, "kind": { "type": "string" }, "owner": { "type": "string" },
+        "lead_days": { "type": "integer", "minimum": 0 }, "verify": { "type": "string" },
+        "status": { "type": "string", "enum": ["missing", "doing", "ready"] }, "ready_on": { "type": "string" }, "evidence": { "type": "string" },
+        "checked_on": { "type": "string" }, "valid_days": { "type": "integer", "description": "How many days it stays valid once handled (tokens and certificates expire); recheck it when it expires" } } }
+    },
+    "throughput": { "type": "object", "description": "Planning layer: items finished per day in the past { from, daily: [integers…] }, used to forecast the finish date (durations aren't estimated). With fewer than 12 items finished, only a range is given." },
+    "growth": { "type": "object", "description": "Planning layer: the share of items added after approval { low, high }, used in the forecast." },
+    "versions": {
+      "type": "array",
+      "description": "All versions, in time order. Written with status only: at most one status=active at any time. Written with state: one in development + one on its way to release + one hotfix; any number of drafts. An approved version can't be removed from the list.",
+      "items": {
+        "type": "object",
+        "required": ["id", "title", "goal", "items"],
+        "anyOf": [{ "required": ["status"] }, { "required": ["state"] }],
+        "properties": {
+          "id": { "type": "string", "pattern": "^(v\\d+\\.\\d+(\\.\\d+)?|h\\d+)$", "description": "Plan id v<major>.<minor> (e.g. v1.4); a hotfix version may use an id like h1. The public version number goes separately in public_version. Minor = which planned version this is; major = a big stage of the product, and the owner decides when it goes up by 1; the third part is only for urgent fix releases between versions. At wrap-up the git tag uses the same name." },
+          "title": { "type": "string", "description": "Version name, a few words (e.g. 'Watering reminder')" },
+          "goal": { "type": "string", "description": "One sentence: once this version is done, who can get what done that they couldn't before. In users' words, nothing technical. To change it after approval, write an edit record (field=goal)." },
+          "status": {
+            "type": "string",
+            "enum": ["draft", "active", "released", "cancelled"],
+            "description": "Status in four values (state gives nine finer ones and may be written instead). draft = still being planned, not approved · active = approved, in progress (scope frozen) · released = wrapped up and released (needs a release record) · cancelled = called off (needs a cancel record)"
+          },
+          "state": {
+            "type": "string",
+            "enum": ["draft", "dev", "rc", "review", "rollout", "released", "paused", "eol", "cancelled"],
+            "description": "Planning layer: the 9 states. draft · in development (approved, scope frozen) · release candidate (frozen, fixes only) · in review (apps only) · rolling out · released · paused or withdrawn · end of life · cancelled. The board maps them onto the four values of status: draft = draft; in development / release candidate / in review / rolling out / paused = active (paused or withdrawn only after release, i.e. history has reached released, counts as released); released / end of life = released; cancelled = cancelled. Written together with status and not matching → red. The allowed moves are in version-rules.md, section 11; skipping a step → red."
+          },
+          "phase": { "type": "string", "description": "Planning layer: which phase this version serves" },
+          "history": { "type": "array", "description": "Planning layer: state records [{ state, on }], following only the allowed paths; the last one must equal state. No records at release candidate or later → yellow." },
+          "frozen_on": { "type": "string", "description": "Planning layer: the date it entered release candidate (feature freeze); no item at all may be added after it" },
+          "public_version": { "type": "string", "description": "Planning layer: public version number. Apps: three integers (1.2.0); APIs and libraries: SemVer; websites and internal tools don't need one. Still missing at release candidate → red." },
+          "builds": { "type": "array", "description": "Planning layer: build numbers [{ number, on }], only going up (on Mac and Android also across versions)" },
+          "rollout": { "type": "array", "description": "Planning layer: rollout [{ percent, on }], only going up; to stop, write 'paused'" },
+          "rollback": { "type": "string", "description": "Planning layer: how to back out if something goes wrong. Rollout started and this still missing → red." },
+          "hotfix": { "type": "boolean", "description": "Planning layer: hotfix version. For websites, APIs, libraries and internal tools it takes no place on the development or release line; for apps it takes the release line. Must set fixes." },
+          "fixes": { "type": "string", "description": "Planning layer: which problem in which released version the hotfix fixes" },
+          "flags": { "type": "array", "description": "Planning layer: feature flags [{ name, expires, removed }]; no expiry date, or expired and not removed → yellow" },
+          "migrations": { "type": "array", "description": "Planning layer: database changes [{ step: expand|migrate|contract }]; expand and contract in the same version → red" },
+          "deprecations": { "type": "array", "description": "Planning layer: deprecation records. For APIs and libraries, one must be recorded before the major version goes up by one → otherwise yellow" },
+          "approved_on": { "type": "string", "description": "Approval date YYYY-MM-DD = the day the owner confirmed the scope. The approval goes in a commit of its own, made on that date; the board uses this commit as the snapshot. Can't be changed after approval." },
+          "start": { "type": "string", "description": "Start date YYYY-MM-DD. Can't be changed after approval." },
+          "deadline": { "type": "string", "description": "Due date YYYY-MM-DD. After approval this field doesn't change again: an extension is written as an extend record (new_deadline), and the original date stays." },
+          "not_doing": { "type": "array", "items": { "type": "string" }, "description": "What this version explicitly won't do (at least 1 entry). Keeps the AI from widening the scope along the way." },
+          "risks": { "type": "array", "items": { "type": "string" }, "description": "Risks / uncertainties known before work starts. If there are none, write 'no known risks'." },
+          "items": {
+            "type": "array",
+            "description": "This version's deliverables. Denominator = items at approval + items the owner approved adding; a cut item stays in the list marked cut and can't be deleted.",
+            "items": {
+              "type": "object",
+              "required": ["id", "title", "status"],
+              "properties": {
+                "id": { "type": "string", "pattern": "^[A-Z]{1,3}\\d{1,3}$", "description": "Item id, unique within a version; the next version switches letter (e.g. A1, A2; the next version uses B1…). Write [A1] or (A1) in the commit message, and the board uses that to tell which item the commit belongs to." },
+                "title": { "type": "string", "description": "A result the user can see, in one sentence (e.g. 'on watering day, a reminder arrives on the phone'). Not 'refactor module X'. To change it after approval, write an edit record." },
+                "accept": { "type": "array", "items": { "type": "string" }, "description": "Acceptance steps: without looking at the code, the owner can follow them once and tell whether it works (what to open, what to click, what should appear). To change them after approval, write an edit record." },
+                "optional": { "type": "boolean", "description": "true = nice to have. Cut it first when the due date comes; no extension for it." },
+                "status": {
+                  "type": "string",
+                  "enum": ["todo", "doing", "done", "accepted", "blocked", "cut"],
+                  "description": "todo = not started · doing = in progress · done = the AI says it's done (evidence required) · accepted = the owner confirmed it by following the acceptance steps (evidence + accept_source required) · blocked = stuck (write a note) · cut = cut (needs an owner-approved cut record, otherwise it still counts as unfinished)"
+                },
+                "added_on": { "type": "string", "description": "Date added YYYY-MM-DD, for reading only. To judge 'was it added after approval', the board uses the approval snapshot, not this field." },
+                "done_on": { "type": "string", "description": "The date the AI marked it done" },
+                "accepted_on": { "type": "string", "description": "The date the owner accepted it" },
+                "evidence": { "type": "string", "description": "Evidence of completion: a file path in the repository (deployment record, screenshot, test output) or an http(s) URL. The board turns it into a clickable link that the owner opens when accepting. A commit id doesn't count as evidence; links must not carry temporary tokens." },
+                "accept_source": { "type": "string", "description": "The owner's own words when accepting (e.g. 'A2: I've checked it'). Only the owner can accept; an accepted item without these words is marked red by the board." },
+                "note": { "type": "string", "description": "Why it's blocked, or another one-sentence note" },
+                "paths": { "type": "array", "items": { "type": "string" }, "description": "Optional. The files or folders this item mainly changes." },
+                "checks": { "type": "array", "items": { "type": "string" }, "description": "Automatic checks: the test commands or CI this item must pass once done (e.g. \"cd api && npm test\", \"CI: ci.yml\"). If it truly needs none, write one entry 'not applicable: why'. An item in progress / done without any → yellow. After approval, entries may only be added, not removed; removing one needs an edit record." },
+                "issues": { "type": "array", "items": { "type": "string" }, "description": "Linked serious problems: ids from the project's serious-problem list (docs/incidents/active-p1-queue.md). This item counts as done only when all of them are truly closed (a stopgap or awaiting your sign-off doesn't count). After approval, entries may only be added, not removed." },
+                "module": { "type": "string", "description": "Planning layer: which block of the overall scope (scope) it belongs to" },
+                "source": { "type": "string", "description": "Planning layer: source — which requirement in the overall plan, or the owner's own words with a date. Missing after approval in a version that has state → yellow." },
+                "depends_on": { "type": "array", "items": { "type": "string" }, "description": "Planning layer: ids of the items it depends on (hard dependencies). Started before they are done → red; pointing at a missing item, an item in a later version or a cut item → red; waiting on each other → red. After approval, entries may only be added, not removed; removing one needs an edit record." },
+                "needs": { "type": "array", "items": { "type": "string" }, "description": "Planning layer: ids of the environment prerequisites it needs (prereqs). Started before a prerequisite is handled → red. After approval, entries may only be added, not removed." },
+                "moscow": { "type": "string", "enum": ["M", "S", "C", "W"], "description": "Planning layer: priority must / should / could / not in this version. Changing it after approval needs an edit record. An item that a 'must' item waits on can't be marked could or not in this version." },
+                "cod": { "type": "integer", "enum": [1, 2, 3], "description": "Planning layer: cost of delay 3 blocks users or has an external hard date / 2 clear improvement / 1 nice to have" },
+                "hard_date": { "type": "string", "description": "Planning layer: external hard date YYYY-MM-DD" },
+                "after": { "type": "array", "description": "Planning layer: order agreements (soft dependencies) [{ id, why }]; a reason is required; not following one → yellow, not blocked" },
+                "waiver": { "type": "object", "description": "Planning layer: the owner approved starting early { rule (the rule broken: a dependency id / a prerequisite id / 定版 (approval) / 版本 (version)), by, source (own words), risk (the risk accepted), on }; red drops to yellow" },
+                "started_on": { "type": "string", "description": "Planning layer: start date (to check 'an earlier item wasn't done yet when work started')" }
+              }
+            }
+          },
+          "changes": {
+            "type": "array",
+            "description": "Records of changes to scope, timing and clauses after approval. Only added, never removed (the board marks removing old records red). Every one needs the owner's review; unreviewed ones turn this version yellow.",
+            "items": {
+              "type": "object",
+              "required": ["on", "kind", "reason", "by", "source"],
+              "properties": {
+                "on": { "type": "string", "description": "Date YYYY-MM-DD" },
+                "kind": { "type": "string", "enum": ["add", "cut", "extend", "edit", "reopen", "rebaseline", "cancel", "release", "ack"],
+                  "description": "add = add an item · cut = cut an item · extend = extend the due date · edit = edit terms (title / goal / acceptance steps etc.) · reopen = the owner sends it back for rework · rebaseline = approve the version again · cancel = cancel this version · release = release and wrap up · ack = you confirmed (the owner has looked at a past violation that can't be undone and accepts it; that violation no longer counts as red or yellow, and the board stops listing it)" },
+                "item": { "type": "string", "description": "Id of the item concerned (left out for extend / cancel / release / rebaseline and for changes to version-level clauses)" },
+                "reason": { "type": "string", "description": "Why" },
+                "by": { "type": "string", "description": "Who approved it (the owner). Without it, the record doesn't count." },
+                "source": { "type": "string", "description": "The owner's own words when approving. Without them, the record doesn't count." },
+                "field": { "type": "string", "enum": ["title", "goal", "not_doing", "risks", "accept", "paths", "optional", "checks", "issues", "depends_on", "needs", "moscow"], "description": "edit only: which clause was changed. The due date, start date, rules, mode and status can't be changed with edit." },
+                "new_value": { "description": "edit only: the new value (must equal the value after the change)" },
+                "new_deadline": { "type": "string", "description": "extend only: the new due date (no more than rules.max_extend_days after the original due date)" },
+                "to": { "type": "string", "description": "cut only: where it moves = the id of an existing draft version (e.g. v1.2) or of an entry in the parking lot (e.g. P3)" },
+                "online_state": { "type": "string", "description": "cut only: the item's state online, one of: 没上线 (not live) / 已撤回 (withdrawn) / 藏起来了 (hidden) / 已上线但不完整 (live but incomplete)" },
+                "finding": { "type": "string", "description": "ack only: the confirmation code, copied exactly from ackable[].key as returned by loadVersions in versions-lib.mjs (looks like 1a2b3c4-deadline). Only past violations that can't be undone have a code; a confirmation that matches no violation doesn't count." }
+              }
+            }
+          },
+          "review": {
+            "type": "object",
+            "description": "How many of the changes the owner has reviewed. After the owner says 'reviewed', the AI sets through to the number of changes at that moment and records the owner's words.",
+            "properties": {
+              "through": { "type": "integer", "minimum": 0, "description": "The owner has reviewed the first N changes" },
+              "on": { "type": "string", "description": "Review date" },
+              "source": { "type": "string", "description": "The owner's own words (e.g. 'reviewed')" }
+            }
+          },
+          "release": {
+            "type": "object",
+            "description": "Wrap-up release details (fill in when status=released)",
+            "properties": {
+              "on": { "type": "string", "description": "Release date" },
+              "tag": { "type": "string", "description": "git tag name, the same as the version id" },
+              "notes": { "type": "string", "description": "Path of the release notes file, written in users' words: 'after this version you can…'" }
+            }
+          },
+          "retro": { "type": "string", "description": "Wrap-up retrospective, 2–3 sentences: on time? How many times did the scope change? What should change in the next version?" }
+        }
+      }
+    },
+    "parking_lot": {
+      "type": "array",
+      "description": "Parking lot: ideas that come up during the work but aren't in the current version. Recorded, not done; pick from here when planning the next version.",
+      "items": {
+        "type": "object",
+        "required": ["idea"],
+        "properties": {
+          "id": { "type": "string", "description": "Id (e.g. P1). When a cut item moves into the parking lot, the cut record's to holds this id." },
+          "on": { "type": "string", "description": "Date recorded" },
+          "idea": { "type": "string", "description": "The idea, in one sentence" },
+          "from": { "type": "string", "description": "Where it came from (which conversation / which problem)" },
+          "taken_into": { "type": "string", "description": "Which version took it up (e.g. v1.5); empty if none has" }
+        }
+      }
+    }
+  }
+}

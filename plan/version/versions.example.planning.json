@@ -1,0 +1,71 @@
+{
+  "project": "example-app",
+  "product_goal": "让一个人在手机上 30 秒记完一笔账，月底一眼看清钱花在哪",
+  "mode": "building",
+  "product_type": "app_ios",
+  "success": "上架后 4 周，每周记账 3 次以上的人占新用户的三成",
+  "stop_if": "上架 4 周后每周记账 3 次以上的人不到一成：停下来重新访谈，不加新功能",
+  "assumptions": ["用户愿意手动记账，不需要连银行卡"],
+  "scope": [
+    { "id": "M1", "title": "记一笔" },
+    { "id": "M2", "title": "月底看报表" },
+    { "id": "M3", "title": "上架" }
+  ],
+  "phases": [
+    { "id": "S1", "title": "做出能用的版本", "kind": "once",
+      "inputs": [{ "name": "第一版范围", "from": "given" }], "outputs": ["可安装的 App"],
+      "owner": "AI", "approver": "负责人", "exit": ["负责人在自己的 iPhone 上用一周"], "tolerance": "超期 3 天停下来报告",
+      "gate": { "result": "pass", "on": "2026-11-30", "source": "能用了，进上架" } },
+    { "id": "S2", "title": "上架", "kind": "once",
+      "inputs": [{ "name": "可安装的 App", "from": "S1" }, { "name": "开发者账号", "from": "R1" }], "outputs": ["商店里的 App"], "final_outputs": ["商店里的 App"],
+      "owner": "AI", "approver": "负责人", "exit": ["商店能搜到并下载"], "tolerance": "被拒两次停下来报告" }
+  ],
+  "prereqs": [
+    { "id": "R1", "title": "苹果开发者账号", "owner": "负责人", "lead_days": 3, "verify": "能登录 App Store Connect", "status": "ready", "ready_on": "2026-11-28" }
+  ],
+  "rules": { "cycle_days": 14, "max_items": 7, "max_extend_days": 3 },
+  "versions": [
+    {
+      "id": "v1.0", "title": "能记账", "goal": "负责人能在自己的 iPhone 上记一笔账、看到这个月花了多少", "phase": "S1",
+      "state": "released", "approved_on": "2026-11-16", "start": "2026-11-16", "deadline": "2026-11-30",
+      "history": [{ "state": "draft", "on": "2026-11-15" }, { "state": "dev", "on": "2026-11-16" }, { "state": "rc", "on": "2026-11-27" }, { "state": "review", "on": "2026-11-28" }, { "state": "rollout", "on": "2026-11-29" }, { "state": "released", "on": "2026-11-30" }],
+      "frozen_on": "2026-11-27", "public_version": "1.0.0",
+      "builds": [{ "number": 1, "on": "2026-11-27" }, { "number": 2, "on": "2026-11-28" }],
+      "rollout": [{ "percent": 1, "on": "2026-11-29" }, { "percent": 100, "on": "2026-11-30" }],
+      "rollback": "暂停分阶段发布；修好后提交构建号更高的版本",
+      "not_doing": ["报表", "多币种"], "risks": ["无已知风险"],
+      "items": [
+        { "id": "A1", "title": "记一笔账", "module": "M1", "source": "第一版范围 1", "moscow": "M", "status": "accepted", "accept": ["打开 App，点加号，输入 12 元午饭，首页出现这一笔"], "checks": ["CI: ci.yml"], "added_on": "2026-11-16", "done_on": "2026-11-24", "accepted_on": "2026-11-25", "evidence": "docs/evidence/A1.png", "accept_source": "A1 我验过了" },
+        { "id": "A2", "title": "首页显示这个月花了多少", "module": "M1", "source": "第一版范围 2", "moscow": "M", "depends_on": ["A1"], "status": "accepted", "accept": ["记两笔后，首页总数等于两笔相加"], "checks": ["CI: ci.yml"], "added_on": "2026-11-16", "done_on": "2026-11-26", "accepted_on": "2026-11-26", "evidence": "docs/evidence/A2.png", "accept_source": "A2 验过了" }
+      ],
+      "changes": [
+        { "on": "2026-11-30", "kind": "release", "reason": "两项都已验收，商店全量", "by": "负责人", "source": "发吧" }
+      ],
+      "release": { "on": "2026-11-30", "tag": "v1.0", "notes": "docs/releases/v1.0.md" },
+      "review": { "through": 1, "on": "2026-11-30", "source": "看过了" },
+      "retro": "按期，范围没变。下一版先把上架材料准备好。"
+    },
+    {
+      "id": "v1.1", "title": "月底报表", "goal": "用户月底能一眼看清钱花在哪几类", "phase": "S2",
+      "state": "dev", "approved_on": "2026-12-01", "start": "2026-12-01", "deadline": "2026-12-15",
+      "history": [{ "state": "draft", "on": "2026-11-30" }, { "state": "dev", "on": "2026-12-01" }],
+      "not_doing": ["导出表格"], "risks": ["分类太多时饼图看不清"],
+      "items": [
+        { "id": "B1", "title": "每笔账可以选分类", "module": "M2", "source": "负责人 2026-11-30「要能分类」", "moscow": "S", "status": "accepted", "accept": ["记一笔时能选餐饮、交通、购物"], "checks": ["CI: ci.yml"], "added_on": "2026-12-01", "done_on": "2026-12-03", "accepted_on": "2026-12-04", "evidence": "docs/evidence/B1.png", "accept_source": "B1 可以" },
+        { "id": "B2", "title": "报表页按分类显示这个月的花费", "module": "M2", "source": "负责人 2026-11-30「月底看报表」", "moscow": "M", "depends_on": ["B1"], "status": "doing", "accept": ["打开报表页，三类的金额加起来等于首页总数"], "checks": ["CI: ci.yml"], "added_on": "2026-12-01" },
+        { "id": "B3", "title": "商店截图和介绍换成带报表的", "module": "M3", "source": "第一版范围 3", "moscow": "S", "depends_on": ["B2"], "needs": ["R1"], "status": "todo", "accept": ["商店页第一张截图是报表页"], "checks": ["不适用: 商店素材，负责人目测"], "added_on": "2026-12-01" }
+      ],
+      "changes": []
+    },
+    {
+      "id": "v1.2", "title": "预算提醒", "goal": "用户超预算时当天就知道", "state": "draft", "start": "", "deadline": "",
+      "not_doing": ["推送营销"], "risks": ["还没定"],
+      "items": [
+        { "id": "C1", "title": "设每月预算，超了首页变红", "module": "M2", "status": "todo", "accept": ["预算设 100，记 120，首页总数变红"] }
+      ]
+    }
+  ],
+  "parking_lot": [
+    { "id": "P1", "on": "2026-12-02", "idea": "连银行卡自动记账", "from": "用户访谈", "taken_into": "" }
+  ]
+}

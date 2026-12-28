@@ -1,0 +1,214 @@
+#!/usr/bin/env python3
+"""board-finding: problems an AI found in a project, recorded for the project board (WayLook).
+
+A security check or an audit ends in a list of problems. Written only in a chat they are lost; written here the
+user sees them on the project's 「诊断」 panel until they are fixed. Stored in <data folder>/findings/<project>.json,
+outside every project repo, so it never creates a commit. The data folder is the one the app uses.
+
+Kinds: 漏洞 (vulnerability), bug, 慢 (slow, with a measured time) and 标准 (a gap against a standard the project is
+checked against, with the standard and the clause it falls short of; the panel counts these as 「离标准还差」).
+
+Usage
+  board-finding add --kind 漏洞|bug|慢|标准 --severity 高|中|低 --title "一句话" [--where 文件:行] [--detail "怎么复现、影响"]
+                    [--source "安全检查"] [--measured "首页接口 2.4 秒"] [--standard "哪份标准 · 哪一条"] [--repo 项目名]
+  board-finding add < findings.json       several at once: a JSON list of objects with the same field names
+  board-finding fixed <id> --how "怎么修的、怎么验证的"      mark as fixed
+  board-finding drop  <id> --why "为什么不算问题"           not a problem after all
+  board-finding list [--all]              open findings of this project (--all: also fixed and dropped)
+
+Rules
+  · 只记有依据的：写得出位置或复现办法的才记，猜的不记。
+  · kind 慢 必须带 --measured（实际测出来的耗时）；没测过的不能记成「慢」。
+  · kind 标准 必须带 --standard（哪份标准的哪一条）；--detail 写清现在是什么样、怎么算达标。只有这一类写 --standard。
+  · 不要把密钥、密码、个人资料的原文写进来，只写在哪个文件哪一行。
+"""
+import argparse
+import datetime
+import fcntl
+import json
+import os
+import re
+import subprocess
+import sys
+
+HOME = os.path.expanduser("~")
+
+
+def defaults_read(domain: str, key: str) -> str:
+    try:
+        return subprocess.run(["defaults", "read", domain, key], capture_output=True, text=True, timeout=5).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        return ""
+
+
+def data_dir() -> str:
+    """The board's data folder, the same one the app uses: the one set in the app's Settings (defaults domain
+    io.wayjet.waylook), else the default."""
+    d = defaults_read("io.wayjet.waylook", "dataFolder")
+    return os.path.expanduser(d) if d else os.path.join(HOME, "Library", "Application Support", "WayLook")
+
+
+DIR = os.path.join(data_dir(), "findings")
+KINDS = ["漏洞", "bug", "慢", "标准"]
+SEVERITIES = ["高", "中", "低"]
+TEXT = ["title", "where", "detail", "source", "measured", "standard"]
+SECRET = re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY|\b(?:sk|rk|pk)[-_](?:live|test|ant|proj)[-_][A-Za-z0-9_-]{12,}|\bsk-[A-Za-z0-9]{20,}|\bAKIA[0-9A-Z]{16}\b"
+                    r"|\bgh[pousr]_[A-Za-z0-9]{20,}|\bgithub_pat_\w{20,}|\bxox[abprs]-[A-Za-z0-9-]{10,}|\bAIza[0-9A-Za-z_-]{30,}")
+
+
+def die(msg: str) -> None:
+    print("board-finding: " + msg, file=sys.stderr)
+    sys.exit(1)
+
+
+def repo_name(given) -> str:
+    """The project's folder name; a worktree counts as the repository it belongs to."""
+    if given:
+        return given
+    r = subprocess.run(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"], capture_output=True, text=True, check=False)
+    common = r.stdout.strip()
+    if r.returncode != 0 or not common:
+        die("当前目录不在 git 仓库里，请用 --repo 写明项目名")
+    return os.path.basename(os.path.dirname(common) if os.path.basename(common) == ".git" else common)
+
+
+def path_of(repo: str) -> str:
+    if not repo or repo.startswith(".") or re.search(r"[/\\\x00]", repo):
+        die(f"项目名不对：{repo}")
+    return os.path.join(DIR, repo + ".json")
+
+
+def check(f: dict) -> list:
+    bad = []
+    if f.get("kind") not in KINDS:
+        bad.append("kind 只能是 " + " / ".join(KINDS))
+    if f.get("severity") not in SEVERITIES:
+        bad.append("severity 只能是 " + " / ".join(SEVERITIES))
+    if not f.get("title"):
+        bad.append("缺 title")
+    if f.get("kind") == "慢" and not f.get("measured"):
+        bad.append("「慢」必须带 measured（实际测出来的耗时）")
+    if f.get("kind") == "标准" and not f.get("standard"):
+        bad.append("「标准」必须带 standard（哪份标准的哪一条）")
+    if f.get("standard") and f.get("kind") != "标准":
+        bad.append("只有「标准」这一类写 standard")
+    if not f.get("where") and not f.get("detail"):
+        bad.append("where（文件:行）和 detail（怎么复现）至少写一个")
+    if any(SECRET.search(f.get(k) or "") for k in TEXT):
+        bad.append("内容里像是有密钥原文，只写位置，不要写密钥")
+    return bad
+
+
+def edit(repo: str, change):
+    """Read, change and write back under a lock: several agents may record at the same time."""
+    os.makedirs(DIR, exist_ok=True)
+    path = path_of(repo)
+    with open(os.path.join(DIR, ".lock"), "w", encoding="utf-8") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        data = load(path) or {"repo": repo, "next": 1, "findings": []}
+        out = change(data)
+        tmp = path + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as fh:
+            json.dump(data, fh, ensure_ascii=False, indent=1)
+        os.replace(tmp, path)
+    return out
+
+
+def load(path: str):
+    if not os.path.exists(path):
+        return None
+    try:
+        with open(path, encoding="utf-8") as fh:
+            return json.load(fh)
+    except ValueError:
+        die(f"记录文件读不了，没有动它：{path}")
+
+
+def now() -> str:
+    return datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def clean(raw: dict) -> dict:
+    f = {k: re.sub(r"\s+", " ", str(raw.get(k) or "")).strip() for k in ["kind", "severity"] + TEXT}
+    f["kind"] = {"Bug": "bug", "BUG": "bug", "安全": "漏洞", "性能": "慢"}.get(f["kind"], f["kind"])
+    return {k: v[:600] for k, v in f.items() if v}
+
+
+def add(repo: str, items: list) -> None:
+    items = [clean(x) for x in items if isinstance(x, dict)]
+    if not items:
+        die("没有要记的内容")
+    problems = [f"第 {i} 条：{p}" for i, f in enumerate(items, 1) for p in check(f)]
+    if problems:
+        die("没有写入。\n" + "\n".join(problems))
+
+    def change(data):
+        out = []
+        for f in items:
+            same = next((x for x in data["findings"] if x["status"] == "open" and (x["kind"], x["title"], x.get("where")) == (f["kind"], f["title"], f.get("where"))), None)
+            if same:
+                same.update(f)
+                out.append((same["id"], "更新"))
+                continue
+            fid = f"F{data['next']}"
+            data["next"] += 1
+            data["findings"].append({"id": fid, **f, "status": "open", "found": now()})
+            out.append((fid, "已记"))
+        return out
+
+    for (fid, verb), f in zip(edit(repo, change), items):
+        print(f"{verb} {fid} · {f['kind']} · {f['severity']} · {f['title']}")
+
+
+def close(repo: str, fid: str, status: str, note: str) -> None:
+    if SECRET.search(note):
+        die("说明里像是有密钥原文，没有写入")
+
+    def change(data):
+        f = next((x for x in data["findings"] if x["id"].lower() == fid.lower()), None)
+        if not f:
+            die(f"{repo} 里没有 {fid}")
+        f.update({"status": status, "closed": now(), "note": note[:600]})
+        return f
+
+    f = edit(repo, change)
+    print(f"{f['id']} 已标为{'修好' if status == 'fixed' else '不算问题'}：{f['title']}")
+
+
+def main() -> None:
+    p = argparse.ArgumentParser(prog="board-finding", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = p.add_subparsers(dest="cmd", required=True)
+    a = sub.add_parser("add")
+    for k in ["kind", "severity"] + TEXT:
+        a.add_argument("--" + k)
+    x = sub.add_parser("fixed"); x.add_argument("id"); x.add_argument("--how", required=True)
+    d = sub.add_parser("drop"); d.add_argument("id"); d.add_argument("--why", required=True)
+    ls = sub.add_parser("list"); ls.add_argument("--all", action="store_true")
+    for s in (a, x, d, ls):
+        s.add_argument("--repo")
+    o = p.parse_args()
+    repo = repo_name(o.repo)
+    if o.cmd == "add":
+        if o.title or o.kind:
+            add(repo, [vars(o)])
+        else:
+            try:
+                raw = json.load(sys.stdin)
+            except ValueError:
+                die("标准输入不是 JSON")
+            add(repo, raw if isinstance(raw, list) else [raw])
+    elif o.cmd == "fixed":
+        close(repo, o.id, "fixed", o.how)
+    elif o.cmd == "drop":
+        close(repo, o.id, "dropped", o.why)
+    else:
+        rows = [f for f in (load(path_of(repo)) or {"findings": []})["findings"] if o.all or f["status"] == "open"]
+        for f in rows:
+            print(" · ".join([f["id"], f["kind"], f["severity"], f["title"], f.get("where", "")] + ([f["standard"]] if f.get("standard") else [])
+                             + ([] if f["status"] == "open" else [{"fixed": "已修", "dropped": "不算问题"}[f["status"]]])))
+        if not rows:
+            print(f"{repo} 没有{'记录' if o.all else '还没修的问题'}")
+
+
+if __name__ == "__main__":
+    main()

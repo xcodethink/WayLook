@@ -1,0 +1,109 @@
+#!/usr/bin/env python3
+"""How the board itself is running: how long it has been open, CPU, whether it froze, whether it quit unexpectedly.
+  bin/board-health           counts from the most recent launch
+  bin/board-health --all     all recent records
+"""
+import json, os, subprocess, sys, time
+
+
+def defaults_read(domain, key):
+    try:
+        return subprocess.run(["defaults", "read", domain, key], capture_output=True, text=True, timeout=5).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        return ""
+
+
+def data_dir():
+    """The board's data folder, the same one the app uses: the one in the app's settings, or the default."""
+    d = defaults_read("io.wayjet.waylook", "dataFolder")
+    return os.path.expanduser(d) if d else os.path.expanduser("~/Library/Application Support/WayLook")
+
+
+d = os.path.join(data_dir(), "health")
+rows = []
+for f in sorted(os.listdir(d)) if os.path.isdir(d) else []:
+    if f.endswith(".jsonl"):
+        for line in open(os.path.join(d, f), encoding="utf-8"):
+            try: rows.append(json.loads(line))
+            except ValueError: pass
+if not rows: sys.exit("还没有记录：看板装好、打开以后每分钟记一行。")
+starts = [i for i, r in enumerate(rows) if r["kind"] == "start"]
+part = rows if "--all" in sys.argv or not starts else rows[starts[-1]:]
+# Every field the app writes each minute; a minute missing any of them is left out of every count below.
+FIELDS = ("cpu", "mb", "mb_peak", "freeze", "held", "seen", "busy", "used", "pages", "opened", "freeze_page", "freeze_other")
+minutes = [r for r in part if r["kind"] == "minute"]
+mins = [r for r in minutes if all(k in r for k in FIELDS)]
+clock = lambda t: time.strftime("%m-%d %H:%M", time.localtime(t))
+span = part[-1]["at"] - part[0]["at"]
+print(f"从 {clock(part[0]['at'])} 到 {clock(part[-1]['at'])}，{int(span // 3600)} 小时 {int(span % 3600 // 60)} 分，记了 {len(mins)} 分钟"
+      + (f"；另有 {len(minutes) - len(mins)} 分钟的记录缺字段，没算进来" if len(minutes) > len(mins) else ""))
+def cpu(name, rs):
+    if not rs: return print(f"CPU（{name}）：还没有记录")
+    c = sorted(r["cpu"] for r in rs)
+    print(f"CPU（{name}，{len(c)} 分钟）：一半时候不到 {c[len(c) // 2]:.1f}%，低于 5% 的占 {sum(x < 5 for x in c)}/{len(c)}，最高 {c[-1]:.1f}%")
+cpu("全部", mins)
+both = [r for r in mins if r["busy"] >= 2 and r["seen"]]
+cpu("有 2 个以上 AI 在忙、看板看得见", both)
+# used: whether anyone was using the board this minute (it was frontmost, or the pointer was over it).
+cpu("　其中开着没人碰", [r for r in both if not r["used"]])
+cpu("　其中正在用", [r for r in both if r["used"]])
+cpu("看不见时", [r for r in mins if not r["seen"]])
+
+# The standard is a response within 0.1 seconds wherever you click. Each minute over that goes into one of the classes below, checked from top to bottom; the first match wins:
+#   Page change: the late moments of this minute all came within 1 second after changing page, opening or closing a conversation's details, or opening a window; judged by "opening a page takes no more than 1 second".
+#   No time from the system · computer asleep: the background timer was late by about as much, so the whole program wasn't scheduled. The timer is allowed to be 0.2 seconds late anyway, so that is subtracted first;
+#     without subtracting it, ordinary minutes would land in this class too.
+#   No time from the system · just woke: the first two minutes after the computer wakes (no record for more than 150 seconds before, and no reopening in between).
+#   No time from the system · computer too busy: while the main thread waited, it was mostly "ready and queuing", yet used little CPU itself.
+#   The board itself stuck: everything else, including the main thread busy with its own work the whole time, or waiting on disk reads or locks.
+# other_main_cpu, other_ready and other_load are written only for a minute late by more than 0.1 s outside page changes.
+SLACK, AWAKE_GAP = 0.2, 150
+def kind(r, woke):
+    """woke: when this minute is one of the first two after the computer woke, how many seconds the gap before it was; otherwise 0."""
+    other = r["freeze_other"]
+    if other <= 0.1:
+        return "page", f"这一分钟换了 {r['pages']} 次页" + (f"、打开了 {r['opened']} 次窗口" if r["opened"] else "") + "，晚的都在那之后 1 秒内"
+    late = r["held"] - SLACK
+    if late > 0.1 and late >= other * 0.5:
+        return "asleep", f"后台定时器也晚了 {r['held']:.2f} 秒，整个程序没被调度"
+    if woke:
+        return "woke", f"之前 {woke / 60:.0f} 分钟没有记录，电脑刚醒"
+    if r.get("other_main_cpu", 1) < 0.5 and r.get("other_ready", 0) >= 0.5:
+        return "busy", f"主线程 {r['other_ready'] * 100:.0f}% 的时候在排队等 CPU，自己只用了 {r['other_main_cpu'] * 100:.0f}%；电脑负载是核数的 {r.get('other_load', 0):.1f} 倍"
+    if r.get("other_main_cpu", 0) >= 0.5:
+        return "stuck", f"主线程 {r['other_main_cpu'] * 100:.0f}% 的时候在干看板自己的活"
+    return "stuck", "主线程在等别的东西（读盘、锁或别的线程）"
+NAME = {"page": "换页", "asleep": "系统没给时间·电脑睡着", "woke": "系统没给时间·刚醒", "busy": "系统没给时间·电脑太忙", "stuck": "看板自己卡住"}
+
+if mins:
+    print(f"最长一次没反应：{max(r['freeze'] for r in mins):.2f} 秒　内存：现在 {mins[-1]['mb']} MB，最多 {max(r['mb_peak'] for r in mins)} MB")
+    # Just woke: the first two rows after the one-row-per-minute record breaks for more than 150 seconds with no reopening in between. While the computer sleeps, the program's own timing stops too,
+    # so the moments after waking are only a little late; a main thread truly stuck for minutes also breaks the record, but that minute is late by about the whole gap, so only a minute late by less than
+    # half the gap counts as just woke.
+    gap, prev, left, g = {}, None, 0, 0
+    for r in part:
+        if r["kind"] == "start": prev, left = None, 0
+        if r["kind"] != "minute": continue
+        if prev is not None and r["at"] - prev > AWAKE_GAP: left, g = 2, r["at"] - prev
+        if left: gap[id(r)] = g; left -= 1
+        prev = r["at"]
+    late = [(r, *kind(r, gap[id(r)] if r["freeze"] < gap.get(id(r), 0) * 0.5 else 0)) for r in mins if r["freeze"] > 0.1]
+    # The minutes where the board itself was stuck, sorted by how late they were, longest first.
+    slow = sorted((x for x in late if x[1] == "stuck"), key=lambda x: -x[0]["freeze_other"])
+    print(f"超过 0.1 秒没反应的有 {len(slow)}/{len(mins)} 分钟" + ("：" + "、".join(f"{clock(r['at'])[6:]} {r['freeze_other']:.2f} 秒" for r, _, _ in slow[:8]) + ("…" if len(slow) > 8 else "") if slow else ""))
+    off = [x for x in late if x[1] in ("asleep", "woke", "busy")]
+    if off:
+        parts = "、".join(f"{NAME[k][7:]} {n}" for k in ("asleep", "woke", "busy") if (n := sum(x[1] == k for x in off)))
+        print(f"另有 {len(off)} 分钟是系统没给看板时间，不算看板卡住，最长 {max(r['freeze'] for r, _, _ in off):.2f} 秒（{parts}）")
+    pages = [x for x in late if x[1] == "page"]
+    if pages:
+        over = [r for r, _, _ in pages if r["freeze_page"] > 1]
+        print(f"另有 {len(pages)} 分钟是在换页，按打开一页不超过 1 秒算：" + (f"有 {len(over)} 分钟超过 1 秒（" + "、".join(f"{clock(r['at'])[6:]} {r['freeze_page']:.2f} 秒" for r in over) + "）" if over else "都在 1 秒内"))
+    if late:
+        print("超过 0.1 秒的每一分钟：")
+        for r, k, why in late:
+            where = ("窗口看得见" if r["seen"] else "窗口看不见") + ("，有人在用" if r["used"] else "，没人在用") + f"，{r['busy']} 个 AI 在忙，CPU {r['cpu']:.1f}%"
+            print(f"　{clock(r['at'])}　{r['freeze']:.2f} 秒　{NAME[k]}" + (f"：{why}" if why else "") + f"（{where}）")
+bad = [r for r in part if r["kind"] == "start" and r.get("unclean")]
+crash = [r for r in bad if not r.get("rebooted")]
+print(f"意外退出：{len(crash)} 次" + (f"（{'、'.join(clock(r['at']) for r in crash)} 打开时发现上一次没有正常退出）" if crash else "") + (f"，另有 {len(bad) - len(crash)} 次是电脑重启" if len(bad) > len(crash) else ""))

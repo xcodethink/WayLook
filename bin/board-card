@@ -1,0 +1,355 @@
+#!/usr/bin/env python3
+"""board-card: the AI's task card for the project board (WayLook).
+
+An AI session declares what it is working on, so the user can see it live:
+which project and channel, what kind of work, whether it is in the agreed plan,
+which stage it is at, the acceptance criteria and the references it follows.
+
+The card is keyed to the calling Claude Code session automatically (found by walking
+up the parent processes to the process that owns <a .claude folder>/sessions/<pid>.json),
+and written to <data folder>/live/<sessionId>.json, outside every project repo,
+so it never creates a commit. The data folder is the one the app uses.
+
+Usage
+  board-card set  < card.json      write the whole card (JSON on stdin; fields below)
+  board-card set  card.json        same, reading the file
+  board-card step <n> <todo|doing|done>     mark step n (1-based)
+  board-card check <n> [--undo]             tick acceptance item n
+  board-card plan in <item|"<ref>">          in the agreed plan: the item number in docs/versions.json
+                                             (checked against the file), or where else it is written
+  board-card plan off "<why>"                off plan, with the reason
+  board-card show                            print this session's card
+  board-card clear                           remove this session's card (task finished)
+  board-card template                        print an empty card to fill in
+
+Fields (all text in plain Chinese, no internal codes)
+  project     项目 (defaults to the git repo of the current directory)
+  channel     为哪个频道 / 板块开发
+  type        新增功能 | 升级·功能 | 升级·体验 | 修 bug | 修漏洞 | 优化 | 过程与记录
+              新增功能=新模块；升级=改已有模块（功能变了，或只是体验变好）；修漏洞=安全问题；
+              优化=性能、整理代码、换依赖，用户看不出变化。同义写法（功能升级、缺陷修复、风险加固、技术债）自动归到上面这几类
+  title       这件事一句话
+  problem     要解决什么问题（对用户的影响）
+  ask         用户的原始要求（可选）
+  plan        {"in_plan": true|false, "item": "条目编号（项目有 docs/versions.json 时必填，看板会核对）",
+               "ref": "写在哪：版本 v2.3 第 2 项 / 某次对话定的第 1/7 项", "why_off": "计划外的原因"}
+  steps       [{"name": "复现并找根因", "status": "done|doing|todo"}, …]
+  acceptance  [{"text": "手机宽度下首页没有横向滚动", "done": false}, …]   可勾选、可判定
+  references  [{"name": "成熟产品或标准", "point": "借鉴哪一点", "url": "出处"}, …]
+  scope_paths ["apps/web/src/app/home/**", …]   本任务该改的文件范围；改到范围外，看板会标出来
+"""
+import datetime
+import glob
+import json
+import re
+import os
+import subprocess
+import sys
+
+HOME = os.path.expanduser("~")
+
+
+def defaults_read(domain: str, key: str) -> str:
+    try:
+        return subprocess.run(["defaults", "read", domain, key], capture_output=True, text=True, timeout=5).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        return ""
+
+
+def setting(key: str) -> str:
+    """A folder set in the app's Settings, from the app's defaults domain io.wayjet.waylook."""
+    v = defaults_read("io.wayjet.waylook", key)
+    return os.path.expanduser(v) if v else ""
+
+
+def data_dir() -> str:
+    """The board's data folder, the same one the app uses: Settings, else the default."""
+    return setting("dataFolder") or os.path.join(HOME, "Library", "Application Support", "WayLook")
+
+
+LIVE = os.path.join(data_dir(), "live")
+TYPES = ["新增功能", "升级·功能", "升级·体验", "修 bug", "修漏洞", "优化", "过程与记录"]
+# Other spellings accepted for the 7 types. Keys are compared after normalize_key().
+TYPE_ALIASES = {
+    "新增功能": "新增功能", "新增": "新增功能", "新模块": "新增功能", "新功能": "新增功能",
+    "升级功能": "升级·功能", "功能升级": "升级·功能",
+    "升级体验": "升级·体验", "体验升级": "升级·体验", "体验优化": "升级·体验",
+    "修bug": "修 bug", "bug修复": "修 bug", "修复bug": "修 bug", "缺陷修复": "修 bug", "修缺陷": "修 bug",
+    "修漏洞": "修漏洞", "漏洞修复": "修漏洞", "风险加固": "修漏洞", "安全加固": "修漏洞", "安全修复": "修漏洞",
+    "优化": "优化", "技术债": "优化", "性能优化": "优化", "重构": "优化",
+    "过程与记录": "过程与记录",
+}
+
+
+def normalize_key(t: str) -> str:
+    return re.sub(r"[\s·・•.\-_/]", "", str(t)).lower()
+
+
+def canonical_type(t):
+    """The 7-type name for t, or None when t is not a known type or spelling."""
+    if not t:
+        return None
+    return TYPE_ALIASES.get(normalize_key(t))
+STATUSES = ["todo", "doing", "done"]
+
+
+def die(msg: str) -> None:
+    print("board-card: " + msg, file=sys.stderr)
+    sys.exit(1)
+
+
+def session_dirs() -> list:
+    """~/.claude, plus <accounts folder>/*/.claude for each extra Claude account set in the app's Settings."""
+    profiles = setting("profilesFolder")
+    return [os.path.join(HOME, ".claude")] + (glob.glob(os.path.join(profiles, "*", ".claude")) if profiles else [])
+
+
+def find_session() -> dict:
+    """Walk up from this process to the Claude Code process that owns a sessions/<pid>.json."""
+    pid = os.getpid()
+    for _ in range(40):
+        for d in session_dirs():
+            f = os.path.join(d, "sessions", f"{pid}.json")
+            if os.path.isfile(f):
+                try:
+                    with open(f, encoding="utf-8") as fh:
+                        return json.load(fh)
+                except (OSError, ValueError):
+                    pass
+        try:
+            out = subprocess.run(["ps", "-o", "ppid=", "-p", str(pid)], capture_output=True, text=True, check=False).stdout.strip()
+            pid = int(out)
+        except ValueError:
+            break
+        if pid <= 1:
+            break
+    sid = os.environ.get("WAYLOOK_SESSION_ID")
+    if sid:
+        return {"sessionId": sid, "cwd": os.getcwd()}
+    die("找不到所属的 Claude Code 会话（不是从 AI 会话里运行的？可用环境变量 WAYLOOK_SESSION_ID 指定）")
+    return {}
+
+
+def repo_name(cwd: str) -> str:
+    try:
+        top = subprocess.run(["git", "-C", cwd, "rev-parse", "--show-toplevel"], capture_output=True, text=True, check=False).stdout.strip()
+    except OSError:
+        top = ""
+    return os.path.basename(top or cwd)
+
+
+def plan_items(cwd: str) -> tuple:
+    """(version ids, {item id: title}, {item id: version id}) of the versions being worked on in this repo's
+    docs/versions.json, or (None, {}, {}). Every version in progress counts, a paused one too unless it was released
+    before; more than one can be in progress when versions are written with state. With none in progress, the one
+    listed first among those neither released nor cancelled counts."""
+    try:
+        top = subprocess.run(["git", "-C", cwd, "rev-parse", "--show-toplevel"], capture_output=True, text=True, check=False).stdout.strip()
+        with open(os.path.join(top or cwd, "docs", "versions.json"), encoding="utf-8") as fh:
+            data = json.load(fh)
+    except (OSError, ValueError):
+        return None, {}, {}
+    # A version's status is one of draft, active, released, cancelled, or it is written as one of the 9 states (plan/version/versions.schema.json),
+    # folded as the plan calculator folds it (effStatus in plan/version/versions-lib.mjs): paused counts as released once its history reached released.
+    by_state = {"draft": "draft", "dev": "active", "rc": "active", "review": "active", "rollout": "active", "paused": "active",
+                "released": "released", "eol": "released", "cancelled": "cancelled"}
+    def status(v):
+        if v.get("status"):
+            return v["status"]
+        hist = v.get("history") if isinstance(v.get("history"), list) else []
+        if v.get("state") == "paused" and any(isinstance(h, dict) and h.get("state") == "released" for h in hist):
+            return "released"
+        return by_state.get(v.get("state"), "draft")
+    vs = [v for v in data.get("versions") or [] if status(v) not in ("released", "cancelled")]
+    pick = [v for v in vs if status(v) == "active"] or vs[:1]
+    if not pick:
+        return None, {}, {}
+    items, where = {}, {}
+    for v in pick:
+        for i in v.get("items") or []:
+            items.setdefault(str(i.get("id")), str(i.get("title") or ""))
+            where.setdefault(str(i.get("id")), str(v.get("id")))
+    return "、".join(str(v.get("id")) for v in pick), items, where
+
+
+ITEM_RE = re.compile(r"^[A-Z]{1,3}\d{1,3}$")
+
+
+def path_for(sid: str) -> str:
+    return os.path.join(LIVE, f"{sid}.json")
+
+
+def load(sid: str) -> dict:
+    try:
+        with open(path_for(sid), encoding="utf-8") as fh:
+            return json.load(fh)
+    except FileNotFoundError:
+        return {}
+    except ValueError:
+        die("现有任务卡不是合法 JSON：" + path_for(sid))
+        return {}
+
+
+def save(sid: str, card: dict) -> None:
+    os.makedirs(LIVE, exist_ok=True)
+    card["session"] = sid
+    card["updated"] = datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")
+    tmp = path_for(sid) + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as fh:
+        json.dump(card, fh, ensure_ascii=False, indent=2)
+    os.replace(tmp, path_for(sid))
+    log_history(sid, card)
+
+
+def log_history(sid: str, card: dict) -> None:
+    """Append what the card says now to live/history/<session>.jsonl, so the board can show how the task grew:
+    steps added along the way, scope widened, plan in -> off. Never blocks the card itself."""
+    try:
+        d = os.path.join(LIVE, "history")
+        os.makedirs(d, exist_ok=True)
+        snap = {"at": card.get("updated"), "title": card.get("title"), "type": card.get("type"),
+                "in_plan": (card.get("plan") or {}).get("in_plan"), "item": (card.get("plan") or {}).get("item"),
+                "steps": [s.get("name") for s in card.get("steps") or []],
+                "done": sum(1 for s in card.get("steps") or [] if s.get("status") == "done"),
+                "acceptance": len(card.get("acceptance") or []), "scope": card.get("scope_paths") or []}
+        with open(os.path.join(d, f"{sid}.jsonl"), "a", encoding="utf-8") as fh:
+            fh.write(json.dumps(snap, ensure_ascii=False) + "\n")
+    except OSError:
+        pass
+
+
+def tidy(card: dict) -> dict:
+    """An entry written as plain words becomes the object the board reads (a list of words would drop the whole card)."""
+    for key, name, rest in (("steps", "name", {"status": "todo"}), ("acceptance", "text", {"done": False}), ("references", "name", {"point": "", "url": ""})):
+        if isinstance(card.get(key), list):
+            card[key] = [{name: x, **rest} if isinstance(x, str) else x for x in card[key]]
+    return card
+
+
+def validate(card: dict, cwd: str) -> list:
+    problems = []
+    for k in ("channel", "type", "title", "problem"):
+        if not str(card.get(k) or "").strip():
+            problems.append(f"缺 {k}")
+    if card.get("type") and card["type"] not in TYPES:
+        problems.append("type 只能是：" + " / ".join(TYPES))
+    plan = card.get("plan") or {}
+    if "in_plan" not in plan:
+        problems.append("缺 plan.in_plan（是否在约定的计划里）")
+    elif plan.get("in_plan") and not str(plan.get("ref") or "").strip():
+        problems.append("计划内要写 plan.ref（计划写在哪）")
+    elif plan.get("in_plan") is False and not str(plan.get("why_off") or "").strip():
+        problems.append("计划外要写 plan.why_off（为什么做计划外的事）")
+    if plan.get("in_plan"):
+        vid, items, _ = plan_items(cwd)
+        item = str(plan.get("item") or "").strip()
+        if items and not item:
+            problems.append(f"这个项目有计划（{vid}：{'、'.join(items)}），计划内要写 plan.item 条目编号，看板才能核对")
+        elif item and items and item not in items:
+            problems.append(f"plan.item「{item}」不在 {vid} 的条目里（{'、'.join(items)}）")
+    steps = card.get("steps") or []
+    if not steps:
+        problems.append("缺 steps（分几个阶段）")
+    for s in steps:
+        if s.get("status") not in STATUSES:
+            problems.append(f"阶段「{s.get('name')}」的 status 只能是 todo / doing / done")
+    if not card.get("acceptance"):
+        problems.append("缺 acceptance（验收标准，要可勾选）")
+    if not card.get("references"):
+        problems.append("缺 references（参照的成熟案例或最佳实践；确实没有就写一条说明为什么）")
+    return problems
+
+
+def main() -> None:
+    args = sys.argv[1:]
+    if not args or args[0] in ("-h", "--help", "help"):
+        print(__doc__)
+        return
+    cmd = args[0]
+    if cmd == "template":
+        print(json.dumps({
+            "channel": "", "type": "修 bug", "title": "", "problem": "", "ask": "",
+            "plan": {"in_plan": True, "ref": "", "why_off": ""},
+            "steps": [{"name": "", "status": "doing"}],
+            "acceptance": [{"text": "", "done": False}],
+            "references": [{"name": "", "point": "", "url": ""}],
+            "scope_paths": [],
+        }, ensure_ascii=False, indent=2))
+        return
+    sess = find_session()
+    sid = sess["sessionId"]
+    if cmd == "set":
+        # "board-card set card.json" works too: given a file name, it reads the file instead of waiting for standard input (waiting for input would hang forever)
+        try:
+            if len(args) > 1:
+                with open(args[1], encoding="utf-8") as f:
+                    card = json.load(f)
+            elif sys.stdin.isatty():
+                die("没有收到任务卡：用 board-card set < card.json，或 board-card set card.json")
+            else:
+                card = json.load(sys.stdin)
+        except OSError as e:
+            die(f"读不了任务卡文件：{e}")
+        except ValueError as e:
+            die(f"任务卡不是合法 JSON：{e}")
+        if not isinstance(card, dict):
+            die("任务卡要是一个 JSON 对象")
+        card.setdefault("project", repo_name(sess.get("cwd") or os.getcwd()))
+        new_type = canonical_type(card.get("type"))
+        if new_type and new_type != card.get("type"):
+            print(f"类型「{card['type']}」归到「{new_type}」这一类")
+            card["type"] = new_type
+        problems = validate(tidy(card), os.getcwd())
+        save(sid, card)
+        print(f"已写入 {path_for(sid)}")
+        if problems:
+            print("还缺：" + "；".join(problems), file=sys.stderr)
+            sys.exit(2)
+        return
+    card = load(sid)
+    if cmd == "show":
+        print(json.dumps(card, ensure_ascii=False, indent=2) if card else "这个会话还没有任务卡")
+        return
+    if cmd == "clear":
+        try:
+            os.remove(path_for(sid))
+            print("已移除任务卡")
+        except FileNotFoundError:
+            print("这个会话没有任务卡")
+        return
+    if not card:
+        die("这个会话还没有任务卡，先用 board-card set")
+    if cmd == "step" and len(args) == 3:
+        steps = card.get("steps") or []
+        i = int(args[1]) - 1
+        if not 0 <= i < len(steps) or args[2] not in STATUSES:
+            die("用法：board-card step <序号> <todo|doing|done>")
+        steps[i]["status"] = args[2]
+    elif cmd == "check" and len(args) in (2, 3):
+        items = card.get("acceptance") or []
+        i = int(args[1]) - 1
+        if not 0 <= i < len(items):
+            die("验收项序号超出范围")
+        items[i]["done"] = not (len(args) == 3 and args[2] == "--undo")
+    elif cmd == "plan" and len(args) == 3 and args[1] in ("in", "off"):
+        if args[1] == "off":
+            card["plan"] = {"in_plan": False, "ref": "", "why_off": args[2], "item": ""}
+        else:
+            vid, items, where = plan_items(os.getcwd())
+            if ITEM_RE.match(args[2]):
+                if items and args[2] not in items:
+                    die(f"「{args[2]}」不在 {vid} 的条目里（{'、'.join(items)}）")
+                ref = f"{where.get(args[2], vid)} {args[2]}：{items.get(args[2], '')}" if items else args[2]
+                card["plan"] = {"in_plan": True, "item": args[2], "ref": ref, "why_off": ""}
+            else:
+                if items:
+                    die(f"这个项目有计划（{vid}：{'、'.join(items)}），写条目编号，如 board-card plan in {next(iter(items))}")
+                card["plan"] = {"in_plan": True, "item": "", "ref": args[2], "why_off": ""}
+    else:
+        die("看不懂的命令，board-card --help 看用法")
+    save(sid, card)
+    print("已更新")
+
+
+if __name__ == "__main__":
+    main()

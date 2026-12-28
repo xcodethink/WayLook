@@ -1,0 +1,7 @@
+// The Zstandard decoder (lib/common and lib/decompress of the upstream release, unchanged), for reading Codex's
+// compressed session records. Only the two public headers are exposed to Swift.
+module CZstd {
+    header "../lib/zstd.h"
+    header "../lib/zstd_errors.h"
+    export *
+}

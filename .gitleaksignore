@@ -1,0 +1,3 @@
+# zstd upstream (Sources/CZstd, unchanged): two lines in xxhash.h name SIMD variables data_key_lo / data_key_hi. They are not secrets.
+Sources/CZstd/lib/common/xxhash.h:generic-api-key:4913
+Sources/CZstd/lib/common/xxhash.h:generic-api-key:4962
