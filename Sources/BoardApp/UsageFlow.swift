@@ -13,7 +13,7 @@ import AppKit
 // Which account a conversation belongs to is not in its record, and the records of every account are read from one
 // folder (~/.claude/projects). The board sees it while the conversation is open (each account's sessions folder, which it
 // already reads for the Now page) and keeps that in its own data folder (SessionAccounts). A conversation it never saw
-// open counts as 「account not known」.
+// open counts under the unknown account.
 
 /// The three columns and the curves between them, worked out from one range's conversations.
 struct FlowGraph: Equatable {
@@ -78,7 +78,7 @@ struct FlowGraph: Equatable {
 
     static func accountTitle(_ a: String?) -> String {
         guard let a else { return L("没对上账号") }
-        if a == codex { return "Codex" }  // not UI text: a product name, the same in both languages
+        if a == codex { return "Codex" }  // not UI text: a product name, the same in every language
         return a == "default" ? L("默认账号") : L("账号 ") + a
     }
 
@@ -193,7 +193,7 @@ struct FlowLive: Equatable {
     let busy: Bool
     /// What it is doing this moment (its current step in the record), while it works.
     var doing: String?
-    /// 「Step 3/7: …」 from its task card, or the progress it reported.
+    /// The current step and the step count from its task card, or the progress it reported.
     var step: String?
     /// Distinct files it wrote in the last hour (the board keeps an hour of writes, 200 at most).
     var files = 0
@@ -259,7 +259,7 @@ extension FlowGraph {
             f.rows += [Row(label: L("用了"), value: used(n.tok)), Row(label: L("会话"), value: L("\(mine.count) 个")),
                        Row(label: L("在干活"), value: L("\(working) 个"))]
             if a == "?" { f.note = L("看板在会话开着时记下它是哪个账号，只留最近记下的 4000 个；看板没见它开着过的会话（比如看板装上以前就结束的），或者已经被挤出这 4000 个的，对不上账号。") }
-            if a == FlowGraph.codex { f.note = L("Codex 的额度单独算，在额度卡的「Codex 额度」里。") }
+            if a == FlowGraph.codex { f.note = L("Codex 的额度单独算，在额度卡的 Codex 那一行。") }
             return f
         case .project:
             var by: [String: Int] = [:]
@@ -439,6 +439,7 @@ struct UsageFlowCard: View {
                 Spacer(minLength: 8)
                 Text(L("指着一格看它的一串，点一下钉住")).font(T.meta).foregroundStyle(Color.faint).lineLimit(1)
             }
+            .frame(height: UsageBoard.head)
             FlowColumns(g: g, lit: focus.lit, active: focus.active, pinned: focus.pinned,
                         facts: { g.facts($0, live: live, quota: quota, pinned: $0 == focus.pinned) },
                         animate: !reduceMotion && g.running)
@@ -449,7 +450,9 @@ struct UsageFlowCard: View {
         }
         .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: focus.active)
         .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: focus.pinned)
-        .padding(18).glassCard()
+        .padding(UsageBoard.inset)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .glassCard()
         .onAppear { focus.graph = g }
         .onChange(of: g) { _, v in focus.graph = v }
         .onDisappear { focus.hover = nil; focus.pinned = nil; focus.graph = FlowGraph() }
@@ -474,7 +477,7 @@ struct UsageFlowCard: View {
         var out: [String: FlowQuota] = [:]
         for (i, q) in store.claude.enumerated() {
             let line = QuotaLook.claude(q, resets: i < store.claudeResets.count ? store.claudeResets[i] : .init(), pace: nil)
-            // The share and the time alone: the rows already say 「used this week」 and 「resets」. Not read, or reset:
+            // The share and the time alone: the rows already name the share and the reset. Not read, or reset:
             // the panel's own words.
             if line.used != nil, let w = q.week {
                 out[q.account] = FlowQuota(used: "\(w.percent)%", reset: CodexQuotaText.when(w.resetsAt))

@@ -3,12 +3,11 @@ import SwiftUI
 import Sparkle
 #endif
 
-/// New versions, for the copy downloaded from the website. Only a build with the updater in it (WAYLOOK_UPDATES=1, see
-/// Package.swift) whose Info.plist names where versions are published (SUFeedURL) and the key they are signed with
-/// (SUPublicEDKey) ever checks; a build packed for download from the website is given both, and turns Sparkle's system
-/// profile off (SUEnableSystemProfiling). Sparkle asks once before checking by itself, sends nothing about the Mac, and
-/// installs only an archive signed with that key. Settings, data and plans live outside the app, so an update leaves
-/// them as they were.
+/// New versions. Only a build with the updater in it (WAYLOOK_UPDATES=1, see Package.swift) whose Info.plist names
+/// where versions are published (SUFeedURL) ever checks. Sparkle asks once before checking by itself, sends no system
+/// profile while Info.plist leaves SUEnableSystemProfiling off (Sparkle's default), and installs only an archive
+/// signed with the key Info.plist names (SUPublicEDKey). Settings, data and plans live outside the
+/// app, so an update leaves them as they were.
 ///
 /// A check that runs while the app is in the background does not put a window in front of the user: the panel under
 /// the menu bar icon shows a line instead, and clicking it opens the update.
@@ -17,7 +16,7 @@ final class Updates: NSObject {
     static let shared = Updates()
     /// The updater is running: this copy checks for new versions.
     private(set) var on = false
-    /// Checks by itself, about once a day.
+    /// Checks by itself, on Sparkle's schedule.
     private(set) var automatic = false
     /// A version found by a check the user did not start, until they open it.
     private(set) var waiting: String?

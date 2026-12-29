@@ -4,8 +4,8 @@ import Darwin
 // MARK: - Jump to the VS Code window a conversation lives in
 //
 // Asking macOS to open a folder with VS Code goes to the VS Code running on the default data folder. With a VS Code
-// started on its own data folder (--user-data-dir), the conversation's window would not
-// come forward that way. The folder the AI last cd'd into is also not the folder its window is open on.
+// started on its own data folder (--user-data-dir), the conversation's window would not come forward that way. The
+// folder the AI last cd'd into is also not the folder its window is open on.
 //
 // The way there, each step read from the running system:
 //  - which VS Code: --user-data-dir of the app process above the session (HostProbe);
@@ -15,10 +15,11 @@ import Darwin
 //
 // VS Code asks before it hands a link to an extension, inside the target window, and only comes forward once the user
 // agrees. So the window is brought forward first; otherwise the question would wait unseen behind other windows. The
-// board does not answer or switch off that question: the user can tick 「Do not ask me again for this extension」, once per environment.
+// board does not answer or switch off that question: the user can tick VS Code's don't-ask-again box for this
+// extension, once per environment.
 
 enum EditorWindow {
-    /// …/logs/20260101T090000/window2/exthost/exthost.log → 2
+    /// …/logs/<yyyymmddThhmmss>/window2/exthost/exthost.log → 2
     static func number(inPath p: String) -> Int? {
         guard let r = p.range(of: #"/logs/\d{8}T\d{6}/window\d+/"#, options: .regularExpression) else { return nil }
         return Int(p[r].dropLast().split(separator: "/").last?.dropFirst("window".count) ?? "")

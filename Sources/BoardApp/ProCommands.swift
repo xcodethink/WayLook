@@ -1,14 +1,14 @@
 import Foundation
 
-// MARK: - Common instructions (high-standard prompts for jobs that come up again and again)
+// MARK: - Common instructions (high-standard prompts)
 //
-// Five that cover the jobs that repeat most, then three smaller ones. What each of the five fixes in writing, so that a
-// report can't claim more than was checked:
+// Five main ones, then three smaller ones. What each of the five fixes in writing, so that a report can't claim more
+// than was checked:
 //   · what counts as done: a list of entry points, criteria or people comes first, and is the denominator of the report;
 //   · what counts as a finding: it was reproduced, or the code proves it. The rest is a doubt and does not count;
 //   · what may not happen: no file changes, no live system, no real data;
 //   · what comes back: one line in plain words first, then evidence, then what was not checked.
-// Text only: nothing runs until the user presses 「Send」 in SendSheet.swift.
+// Text only: nothing runs until the user sends it in SendSheet.swift.
 
 enum ArchCommand: String, CaseIterable, Identifiable {
     case accept = "验收", bugs = "查 bug", simulate = "模拟测试", security = "安全审计", gap = "找差距"  // not UI text: the instruction's code (a Diagnostics source, the send record's key); shown through title
@@ -91,8 +91,8 @@ enum ArchCommand: String, CaseIterable, Identifiable {
     /// What comes back.
     var gives: String? {
         switch self {
-        // 「Sign off」 is also what the user does on the plan page. This one is the AI's check before that, and says so:
-        // the AI's 「can be accepted」 leaves the item at 「awaiting your sign-off」.
+        // Signing off is also what the user does on the plan page. This one is the AI's check before that, and says so:
+        // the AI's verdict that it can be accepted leaves the item waiting for the user's sign-off.
         case .accept: return L("能不能收，一共几条标准、过了几条；没过的差什么；哪几处要你亲自看。这是 AI 先替你查一遍：看完报告，回计划页逐条打勾、点「通过」才算验收")
         case .bugs: return L("按严重排好的 bug，每个都能照着重现；哪些入口查了、哪些没查")
         case .simulate: return L("几种人里几种能办成事；最该先改的三处；每一步的截图或输出")
@@ -126,7 +126,7 @@ enum ArchCommand: String, CaseIterable, Identifiable {
 /// What the board knows about the target, turned into sentences before it reaches an instruction.
 struct CommandTarget {
     enum Surface { case web, apple, none }
-    var place: String                   // 「the X project's “billing” part (path …)」
+    var place: String                   // where: the project, the block's name and its path
     var facts: [String] = []
     var head: String? = nil             // commit the facts were read from
     var scope = ""                      // scope_paths for the task card; empty: whole project
@@ -138,7 +138,7 @@ struct CommandTarget {
     var fixes = 0
     var days = 0
     var criteria: String? = nil         // from docs/versions.json, word for word
-    var accepted: [String] = []         // items the user accepted before: candidates for 「broken along the way」
+    var accepted: [String] = []         // items the user accepted before: candidates for the broken-along-the-way list
 
     static func surfaces(_ root: ArchNode?) -> [Surface] {
         guard let root else { return [] }
@@ -322,7 +322,8 @@ extension ArchCommand {
             按紧急程度排序。只写建议给我挑，不要改 docs/versions.json，也不要开始做。
             """))
         }
-        // One session cannot read thousands of files; without this it skims all of them and calls it done.
+        // Past 300 code files, one session cannot read them all, so the instruction asks for the full list and the
+        // batches first, checks only the first batch this time and lists the rest as not checked.
         if t.files > 300, [.accept, .bugs, .simulate, .security, .gap].contains(self) {
             parts.insert(LA("这里有 \(num(t.files)) 个代码文件，一次查不完。先给我完整的清单和分几批、先后顺序，这次只把最要紧的第一批查透，其余的列在「没查的」里，下次接着来。"), at: parts.count - 1)
         }
@@ -334,7 +335,8 @@ extension ArchCommand {
 
     private func known(_ t: CommandTarget) -> String {
         guard let h = t.head, !t.facts.isEmpty else { return LA("看板还没分析过它的代码，先自己读一遍。") }
-        return LA("看板按提交 \(h.prefix(7)) 读出的事实：\n") + t.facts.map { "- " + $0 }.joined(separator: "\n")
+        return (h.isEmpty ? LA("看板读出的事实（这个仓库还没有提交）：\n") : LA("看板按提交 \(h.prefix(7)) 读出的事实：\n"))
+            + t.facts.map { "- " + $0 }.joined(separator: "\n")
     }
 
     /// How to really run this kind of project.

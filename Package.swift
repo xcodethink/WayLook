@@ -1,14 +1,14 @@
 // swift-tools-version: 6.0
 import PackageDescription
 
-// Checking for new versions (Sparkle, MIT) is built in only when WAYLOOK_UPDATES=1 is set for the build, as it is when
-// a build is packed for download from the website. Every other build has no dependency to download and no updater in it.
+// Checking for new versions (Sparkle, MIT) is built in only when WAYLOOK_UPDATES=1 is set for the build. Every other
+// build has no dependency to download and no updater in it.
 // Sparkle is pinned to the commit of its 2.11.1 tag.
 let updates = Context.environment["WAYLOOK_UPDATES"] == "1"
 
 let package = Package(
     name: "BoardApp",
-    // Chinese is the source language; its sentences are the keys of the word list, English is the translation.
+    // Chinese is the source language; its sentences are the keys of the word list, the other languages are translations.
     defaultLocalization: "zh-Hans",
     platforms: [.macOS(.v14)],
     dependencies: updates

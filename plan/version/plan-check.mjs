@@ -328,7 +328,7 @@ export function checkPlan(plan, opts = {}) {
   }
 
   // ---------- 3d. Traceability: requirement → item → acceptance (item → commit and item → release need git, so the contract library does those) ----------
-  // Checked only for new-format versions (with a state) that are already approved; a draft version only needs titles (rolling-wave planning)
+  // Checked only for versions written with a state that are already approved; a draft version only needs titles (rolling-wave planning)
   for (const v of versions.filter(v => v.state && !["draft", "cancelled"].includes(v.state))) for (const it of v.items) {
     if (it.status === "cut") continue;
     if (!it.source) add("warn", it.id, "没写来源：总体规划里的哪一条需求，或负责人原话加日期");
@@ -428,7 +428,7 @@ export function checkPlan(plan, opts = {}) {
         if (!notesOf(v)) add("bad", v.id, "已发布但更新日志里没有这一版");
       }
       if (["rollout", "paused", "released", "eol"].includes(v.state) && !v.rollback) add("bad", v.id, "开始发布了，却没写回滚方案");
-      // Two freezes: approval (entering development) freezes the scope, after which adding an item needs an owner-approved add record (the current rule); entering release candidate freezes features, after which no item may be added at all
+      // Two freezes: approval (entering development) freezes the scope, after which adding an item needs an owner-approved add record (the rule the contract library checks); entering release candidate freezes features, after which no item may be added at all
       const devOn = (h.find(x => x.state === "dev") || {}).on;
       if (devOn) for (const it of v.items) if (it.added_on && dn(it.added_on) > dn(devOn) && !(v.frozen_on && dn(it.added_on) > dn(v.frozen_on))
         && !(v.changes || []).some(c => c.kind === "add" && c.item === it.id && c.by && c.source))

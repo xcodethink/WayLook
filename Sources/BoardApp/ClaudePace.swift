@@ -8,9 +8,9 @@ import Foundation
 
 /// One account's week as one look saw it.
 struct ClaudeSample: Equatable {
-    var at: Date
-    var used: Double
-    var resetsAt: Date
+    let at: Date
+    let used: Double
+    let resetsAt: Date
 }
 
 enum ClaudePace {
@@ -28,10 +28,10 @@ enum ClaudePace {
     }
     struct Estimate: Equatable {
         /// When it runs out at this pace; nil when not before the reset.
-        var runsOut: Date?
-        var basis: Basis
+        let runsOut: Date?
+        let basis: Basis
         /// Already at the limit.
-        var full: Bool
+        let full: Bool
     }
 
     /// From the newest look and the looks before it (other weeks' looks are left out).
@@ -55,8 +55,9 @@ enum ClaudePace {
         return .init(runsOut: out < latest.resetsAt ? out : nil, basis: basis, full: false)
     }
 
-    /// 「照现在的速度，周四 15:00 用完（按最近 5 小时算）」, or 「…，重置前用不完」. The pace is the one at `at`, when the
-    /// numbers were fetched: numbers more than an hour old say so (「照 3/7 14:00 那时的速度」).
+    /// The pace words: when the account runs out at the current pace, or that it lasts until the reset, then what the
+    /// pace is based on (the recent hours or the week's average). The pace is the one at `at`, when the numbers were
+    /// fetched: numbers more than an hour old name the time they are from.
     static func text(_ e: Estimate, at: Date, now: Date) -> String {
         if e.full { return L("本周已经用完") }
         let by: String
@@ -69,7 +70,8 @@ enum ClaudePace {
         return (old ? L("照 \(then) 那时的速度，\(day(out, now: now)) 用完") : L("照现在的速度，\(day(out, now: now)) 用完")) + by
     }
 
-    /// 「今天 15:00」「明天 09:30」「周四 15:00」, in this Mac's time. A week ends within 7 days, so a weekday is enough.
+    /// Today, tomorrow or a weekday, then the time of day, in this Mac's time. A week ends within 7 days, so a
+    /// weekday is enough.
     static func day(_ d: Date, now: Date) -> String {
         let cal = Calendar.current
         let c = cal.dateComponents([.hour, .minute, .weekday], from: d)

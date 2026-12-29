@@ -256,7 +256,12 @@ private final class Run {
             let own = seconds > 0 && seconds < secondsLeft
             let limit = own ? seconds : secondsLeft
             let stdin = input.isString ? Data(input.toString().utf8) : nil
-            let r = Command.run(Self.which(file), args.map { "\($0)" }, cwd: absolute(dir.isEmpty ? cwd : dir), input: stdin, timeout: limit)
+            let args = args.map { "\($0)" }
+            // Without the developer tools Command.run does not start /usr/bin/git; a shell would (execSync).
+            if file == "/bin/sh", args.last?.hasPrefix("git ") == true, Self.which("git") == "/usr/bin/git", !DevTools.installed {
+                return JSValue(nullIn: ctx)
+            }
+            let r = Command.run(Self.which(file), args, cwd: absolute(dir.isEmpty ? cwd : dir), input: stdin, timeout: limit)
             switch r {
             case .notStarted: return JSValue(nullIn: ctx)
             case .late:

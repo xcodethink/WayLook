@@ -1,19 +1,19 @@
 import Foundation
 
-// MARK: - 「Waiting for your approval」: an AI stopped at 「Allow this command?」
+// MARK: - Waiting for approval: an AI stopped at a permission prompt
 //
 // While that question is on screen, Claude Code's status file (~/.claude/sessions/<pid>.json) goes from
 //     "status": "busy"   to   "status": "waiting", "waitingFor": "permission prompt"
-// shortly after the call, and back to "busy" when the user answers. 「busy or not」 alone would count the
-// conversation under 「Waiting for you」 but show the last thing the AI had said, not that it is asking for a yes.
+// after the call, and back to "busy" when the user answers. Busy-or-not alone would count the conversation under the
+// waiting group but show the last thing the AI had said, not that it is asking for a yes.
 //
 // The board reads those two fields. A conversation that waits for a permission gets an open question like an AI's
-// multiple-choice question: 「Waiting for your approval: 」 with what it wants to run (the call the transcript has shown
-// and no result has come back for), and 「Answer」 brings its window forward. The answer is still given in that window. The board has no yes or no of
-// its own, installs nothing into Claude Code, and changes no settings.
+// multiple-choice question: a line saying it waits for approval, with what it wants to run (the call the transcript
+// has shown and no result has come back for), and the answer button brings its window forward. The answer is still
+// given in that window.
+// The board has no yes or no of its own, installs nothing into Claude Code, and changes no settings.
 //
-// Unlike AskUserQuestion, a permission question does not leave the status at "busy". The Claude extension's log is not
-// used: there a call with no 「tool_dispatch_start」 line after a few seconds may only be a slow hook.
+// Unlike AskUserQuestion, a permission question does not leave the status at "busy".
 
 enum Approval {
     /// What Claude writes into 「waitingFor」 while a permission question is on screen.
@@ -22,7 +22,7 @@ enum Approval {
     /// A tool call the transcript has shown and no result has come back for.
     struct Call { let id: String; let message: String; let name: String; let text: String }
 
-    /// The id of the question when the transcript has not shown the call yet (the status file is often first).
+    /// The id of the question when the transcript has not shown the call yet (the status file can come first).
     static let unnamed = "approval"
 
     static func words(for c: Call?) -> String {
@@ -40,12 +40,12 @@ enum Approval {
             guard let id = s.asking else { return false }
             if s.question?.id == id { s.question = nil }
             s.asking = nil
-            // What it said before it had to ask comes back, so 「Last said」 does not keep the question for ever.
+            // What it said before it had to ask comes back, so the last-said line does not keep the question for ever.
             if let before = s.saidBeforeAsking, s.unshown.said == nil || s.unshown.said == s.approvalNote { s.unshown.said = before }
             s.saidBeforeAsking = nil; s.approvalNote = nil
             return true
         }
-        // The transcript has already shown the answer to this very wait (a result came in); the status file follows a moment later.
+        // The transcript has already shown the answer to this very wait (a result came in); the status file follows.
         if s.answeredWait == s.fileSince { return false }
         // Another kind of question is open (AskUserQuestion, a plan): that one stays.
         if s.question != nil && s.asking == nil { return false }

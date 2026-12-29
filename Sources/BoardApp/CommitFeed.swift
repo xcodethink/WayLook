@@ -20,17 +20,18 @@ enum CommitFeed {
     /// Seconds git gets to answer.
     private static let patience = 30.0
 
-    /// The commits of the last `days` days, newest first as git gives them; nil when git did not run, did not answer or
+    /// The commits of the last 56 days, newest first as git gives them; nil when git did not run, did not answer or
     /// failed (`outcome` says which). A repository with no commits yet gives an empty list.
-    static func read(_ repo: String, days: Int) -> (rows: [Row]?, outcome: Command.Outcome) {
+    static func read(_ repo: String) -> (rows: [Row]?, outcome: Command.Outcome) {
+        let window = "56 days ago"
         let format = "--format=%x1e%H%x1f%P%x1f%ct%x1f%s"
         func log(_ since: String) -> Command.Outcome {
             Command.run("/usr/bin/git", ["-c", "core.quotePath=false", "-C", repo, "log", since, format, "--name-only"], timeout: patience)
         }
         // Window by commit date as a filter (git 2.37+): plain --since stops reading at the first commit dated outside
         // the window, so one misdated old commit hides older ones still inside it. Older git: --since.
-        var r = log("--since-as-filter=\(days) days ago")
-        if case .done(let code, _) = r, code != 0 { r = log("--since=\(days) days ago") }
+        var r = log("--since-as-filter=" + window)
+        if case .done(let code, _) = r, code != 0 { r = log("--since=" + window) }
         guard case .done(let code, let out) = r else { return (nil, r) }
         // git log fails on a repository whose branch has no commit yet; that is an empty history, any other failure
         // (a broken repository, a folder git refuses to read) is said as such.

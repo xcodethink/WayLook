@@ -8,7 +8,7 @@ import SwiftUI
 // place comes from HostProbe (process tree: app, VS Code environment from --user-data-dir, the window's extension
 // host, the tty). Levels: app › environment (only when one app runs in more than one) › window or integrated terminal › session.
 
-/// A row in 「Where they run」 picked as a filter. Equal by row, whatever sessions it holds now.
+/// A row in the census list (TerminalCensus) picked as a filter. Equal by row, whatever sessions it holds now.
 struct HostKey: Hashable {
     let id: String
     let title: String
@@ -40,7 +40,7 @@ struct CensusNode: Identifiable {
     let id: String
     let seg: CensusSeg
     let depth: Int
-    let trail: [String]            // titles from the top, for 「Showing only: VS Code · Environment work · project A window」
+    let trail: [String]            // titles from the top, for the line that says what the list is filtered to
     var counts = CensusCounts()
     var sessions: [String] = []
     var lines: [String] = []
@@ -155,8 +155,9 @@ enum HostCensus {
     static func all(_ nodes: [CensusNode]) -> [CensusNode] { nodes.flatMap { [$0] + all($0.children) } }
 }
 
-/// 「Where they run」: one row per app, then environment, window or integrated terminal, then each session. Clicking a group row shows
-/// only its sessions (again: all); clicking a session row opens its details on the right; the chevron folds a group.
+/// The census list: one row per app, then environment, window or integrated terminal, then each session. Clicking a
+/// group row shows only its sessions (again: all); clicking a session row opens its details on the right; the chevron
+/// folds a group.
 struct TerminalCensus: View {
     let nodes: [CensusNode]
     let width: CGFloat           // the table's width, from the page's scroll view (NowView), not measured in here
@@ -223,10 +224,9 @@ struct CensusCols {
         nums = least.map { $0 + extra }
     }
 
-    /// The narrowest each count column gets: 48 pt, or wider when the longest single word of its own heading needs it.
-    /// A word cannot wrap, and at 48 English 「Working」 would run into the next column (the Chinese headings are well
-    /// under). Each column only as wide as its own heading: one long word (Spanish 「Esperándote」) would otherwise widen
-    /// all four and leave the names a third of the table.
+    /// The narrowest each count column gets: 48 pt, or wider when the longest single word of its own heading needs it,
+    /// since a word cannot wrap. Each column is only as wide as its own heading, so one long heading does not widen all
+    /// four and leave the names a third of the table.
     static var numLeast: [CGFloat] {
         let font = NSFont.systemFont(ofSize: 11, weight: .semibold)       // T.label
         return heads.map { h in
@@ -243,7 +243,7 @@ private struct CensusHeader: View {
     var body: some View {
         HStack(spacing: 0) {
             Text(L("应用 / 环境 / 窗口或终端 / 会话")).frame(minWidth: 0, maxWidth: cols.name, alignment: .leading)
-            // A heading that wraps (「Waiting / for you」) stays centred over its numbers.
+            // A heading that wraps stays centred over its numbers.
             ForEach(Array(CensusCols.heads.enumerated()), id: \.offset) { i, h in
                 Text(h).multilineTextAlignment(.center).frame(minWidth: 0, maxWidth: cols.nums[i])
             }
@@ -305,10 +305,10 @@ private struct CensusRow: View {
                             .foregroundStyle(n.isLeaf ? .secondary : .primary).lineLimit(2).truncationMode(.middle)   // two lines before a cut, so a longer name shows whole
                         if let d = n.seg.detail, !d.isEmpty {
                             let detail = Text(d).font(T.meta).foregroundStyle(Color.faint).truncationMode(.tail)
-                            // The project and account after the title lose their meaning when cut (「Default ac…」), and the
-                            // title starts with the board's own word (「Conversation “…”」), which a cut in the middle eats
-                            // first. So one line only when the whole title and these fit; otherwise the title on a line of
-                            // its own and these under it, wrapping at a word when even that line is too narrow.
+                            // The project and account after the title lose their meaning when cut, and the title
+                            // starts with the board's own word, which a cut in the middle eats first. So one line only
+                            // when the whole title and these fit; otherwise the title on a line of its own and these
+                            // under it, wrapping at a word when even that line is too narrow.
                             ViewThatFits(in: .horizontal) {
                                 HStack(alignment: .firstTextBaseline, spacing: 7) { title; detail.lineLimit(1).fixedSize() }
                                 VStack(alignment: .leading, spacing: 2) { title; detail.lineLimit(3).fixedSize(horizontal: false, vertical: true) }

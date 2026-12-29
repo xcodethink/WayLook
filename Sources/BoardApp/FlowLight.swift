@@ -92,8 +92,8 @@ class FlowHostView: NSView {
     private func beat() {
         let all = views.allObjects
         if all.isEmpty { timer?.invalidate(); timer = nil; return }
-        let P = FlowClock.period, t0 = CACurrentMediaTime()
-        let start = (t0 / P).rounded() * P
+        let P = FlowClock.period
+        let start = (CACurrentMediaTime() / P).rounded() * P
         for v in all {
             if Self.canSee(v.window) { v.fire(start: start) } else { v.rest() }
         }

@@ -185,7 +185,7 @@ WayLook 不会把你的代码、对话和用量传出去，也不读你的账号
 
 ## 怎么开始用
 
-**现在还没有安装包，可以先看视频，会用终端的可以自己编译**
+**现在还没有安装包，可以先看视频，再自己编译，或者让 Claude Code、Codex 替你编译**
 
 **先看看它怎么工作。** [介绍视频](https://waylook-media.wayjet.io/intro-zh-h264.34b6e978.mp4)只有 1 分 28 秒；[官网](https://waylook.wayjet.io)上还有动画和一段互动演示。
 
@@ -199,6 +199,14 @@ cd WayLook
 ./build-app.sh
 open build/*.app
 ```
+
+**或者让 AI 替你编译。** 不用自己敲命令。把下面这句话发给 Claude Code 或 Codex，它会下载、编译、打开 WayLook；每一步动手前，它可能会先请你点允许：
+
+```text
+把 https://github.com/xcodethink/WayLook 下载下来，照它 README 里「自己编译」下面那四条命令编译好，然后打开这个应用，告诉我放在了哪个文件夹。
+```
+
+两种办法都要先装好 Xcode 26 或更新（App Store 里免费）。装好以后先打开一次，让它做完第一次的设置。如果编译还是报错，运行 `xcode-select -p`。显示的路径不在你装的 Xcode 里面（比如结尾是 `CommandLineTools`），就在 WayLook 文件夹里运行 `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer ./build-app.sh`，用你装的 Xcode 来编译；Xcode 不在 `/Applications/Xcode.app` 的，换成它的位置。
 
 编译好的应用自带它要运行的脚本，可以挪到「应用程序」文件夹。它不会自己更新：要新版本，就拉一次代码再编译一次。
 

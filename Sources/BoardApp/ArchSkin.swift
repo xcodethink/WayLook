@@ -58,9 +58,9 @@ struct ArchChip: View {
 // MARK: - What an AI is doing in a block, for the map
 
 struct BlockLive {
-    let sub: String          // 「<item> · Step 2/4」, or the work type when no plan item is named
+    let sub: String          // the plan item and the current step, or the work type when no plan item is named
     let fraction: Double?    // steps done / steps, when the task card lists steps
-    let badge: String        // 「<session> · files changed: 3」
+    let badge: String        // the session and how many files it changed in the block
     let bad: Bool            // off plan, or writing outside the task card's scope
     let now: Bool
 }
@@ -110,7 +110,7 @@ struct ArchStatusCards: View {
                 runningCard.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             }
             .fixedSize(horizontal: false, vertical: true)
-            // A conversation clicked in 「Running」 stays here with a way to open it, until unpinned or it ends.
+            // A conversation clicked in the running card stays here with a way to open it, until unpinned or it ends.
             if let s = pinned {
                 FlowPinnedCard(f: SessionFacts.make(s, card: m.card(for: s)), session: s, unpin: { focus.pinned = nil })
                     .transition(.opacity)
@@ -160,7 +160,7 @@ struct ArchStatusCards: View {
         VStack(alignment: .leading, spacing: 0) {
             if let a, let count = repo.itemCount {
                 head(L("这一版 · \(a.id) \(a.title ?? "")"),
-                     // One day has its own sentence, so the English says "1 day", not "1 days"; the Chinese reads the same.
+                     // One day has its own sentence: languages say one and more differently.
                      a.daysLeft.map { $0 == 1 ? L("到期还有 1 天") : $0 >= 0 ? L("到期还有 \($0) 天") : $0 == -1 ? L("已过期 1 天") : L("已过期 \(-$0) 天") } ?? L("没定到期日"),
                      rTone: (a.daysLeft ?? 1) < 0 ? AP.bad : AP.ink3)
                 let done = HStack(alignment: .lastTextBaseline, spacing: 12) {
@@ -382,7 +382,8 @@ struct ArchStatusCards: View {
         var files: [String: Set<String>] = [:]
         for w in ls.writes {
             let nid = g.nodeFor(rel: w.rel)
-            // Not a code file: keyed by its folder so the card says 「docs (not code)」, not the project name.
+            // Not a code file: keyed by its folder, so the card names the folder and says it is not code, instead
+            // of naming the project.
             let top = nid.isEmpty ? "\u{1}" + ArchLevel.topDir(w.rel) : (g.kid(of: "", containing: nid) ?? nid)
             files[top, default: []].insert(w.rel)
         }
@@ -405,7 +406,7 @@ struct ArchStatusCards: View {
                 Text(L("计划未登记")).font(.system(size: 11.5)).foregroundStyle(AP.ink3)
             }
             if let d = drift.first(where: { $0.kind != .offPlan }) {
-                // Whole, however many lines, as on the 「Now」 page: it ends in the file name.
+                // Whole, however many lines, as on the now page (NowView): it ends in the file name.
                 Text(d.text).font(.system(size: 11)).foregroundStyle(AP.amber).fixedSize(horizontal: false, vertical: true)
             }
         } else {
@@ -503,8 +504,7 @@ struct ArchRowLayout {
             }
             let slot = avail / CGFloat(max(1, cards.count))
             // Blocks take the room their row has, so names are not cut short when a row has few blocks. Past the usual
-            // width only as far as the row's longest numbers line needs (Spanish and French say 「files · changed」 at
-            // length), and never past the block's share of the row.
+            // width only as far as the row's longest numbers line needs, and never past the block's share of the row.
             let room = slot - (lane == "S" ? 16 : 28)
             let usual = min(Self.maxBlockW, max(Self.minBlockW, room))
             let widest = cards.map(need).max() ?? 0
@@ -750,7 +750,7 @@ struct ArchRowMap: View {
     @Binding var hover: String?
     let animate: Bool
     let liveInfo: [String: BlockLive]
-    /// While 「Last change」 is pressed: the blocks the last code commit changed, lit as a conversation's chain is.
+    /// While the last-change button is on: the blocks the last code commit changed, lit as a conversation's chain is.
     let last: Set<String>?
     let onSelect: (String) -> Void
     let onOpen: (String) -> Void
@@ -870,8 +870,8 @@ struct ArchRowMap: View {
     static func chipFlush(_ r: CGRect, _ L: ArchRowLayout) -> Bool { r.minX + 260 > L.width }
 
     /// The block the map centres on: the one under the pointer, else the selected one, unless a conversation is
-    /// pointed at or pinned in 「Running」 or 「Last change」 is pressed (`chain`, the blocks written into), which the
-    /// selected block gives way to.
+    /// pointed at or pinned in the running card, or the last-change button is on (`chain`, the blocks written into),
+    /// which the selected block gives way to.
     static func focus(hover: String?, selected: String?, chain: Set<String>?) -> String? { hover ?? (chain == nil ? selected : nil) }
 
     /// Whether a block steps back: around the focused block, those it has no link with; with a conversation instead,

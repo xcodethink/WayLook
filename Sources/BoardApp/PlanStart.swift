@@ -2,14 +2,14 @@ import SwiftUI
 
 // MARK: - No plan → Plan it
 //
-// The board never runs anything and never picks a project's version content: the contract is written in the
-// project's own conversation, by asking the user one question at a time (the plan rules, §2).
+// The board starts no work in a project by itself and never picks its version content: the contract is written in
+// the project's own conversation, by asking the user one question at a time (the plan rules, §2).
 // So "one click" here means: a ready instruction for that project's AI, shown in the confirmation sheet and sent
-// where the user chooses. The AI then asks, writes a draft, and writes no code until the user says 「Approve version」.
+// where the user chooses. The AI then asks, writes a draft, and writes no code until the user approves the version.
 
 enum PlanStart {
     /// The folder of the plan rules, as the instructions show it (~/…).
-    static var spec: String { Paths.shown(Paths.planDir) }
+    static let spec = Paths.shown(Paths.planDir)
 
     /// The instruction pasted into the project's own Claude Code session.
     static func prompt(name: String, path: String) -> String {
@@ -31,8 +31,8 @@ enum PlanStart {
     static var hasVSCode: Bool { FileManager.default.fileExists(atPath: vscode.path) }
 }
 
-/// The button under 「This project has no written plan」 on the project page.
-/// Drafting goes through the same sheet as the six other plan actions.
+/// The button under the line saying the project has no plan, on the project page.
+/// Drafting goes through the same sheet as the other plan actions.
 struct PlanStartActions: View {
     let name: String
     let path: String

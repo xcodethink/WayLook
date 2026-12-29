@@ -4,15 +4,15 @@ import AppKit
 // MARK: - Send an instruction in one click
 //
 // The board never acts on its own: every instruction goes through the sheet below (what, scope, where to,
-// what it usually costs, whether files change), and leaves only when the user presses 「Send」.
+// what it usually costs, whether files change), and leaves only when the user presses send.
 //
-// What 「Send」 can really do:
+// What sending can really do:
 //   · a conversation that is already open: nothing outside can put text into it. Copy, bring its window to the front,
 //     the user pastes. Simulated typing is out: one window switch and the text lands somewhere else.
-//   · VS Code, new tab: `code --open-url vscode://anthropic.claude-code/open?prompt=…` opens a tab and sends nothing,
-//     also with a full-length instruction. Without a window number the link goes to the window in
-//     front, which may be another project's; so it carries windowId of the project's window (CodeWindows.swift). Nothing is cut; the extension adds its own notice in English
-//     (「Prompt from an external link… review it before you send it」), which stays: it is there to protect the user.
+//   · VS Code, new tab: `code --open-url vscode://anthropic.claude-code/open?prompt=…` opens a tab and sends nothing.
+//     Without a window number the link goes to the window in front, which may be another project's; so it carries
+//     windowId of the project's window (CodeWindows.swift). Nothing is cut; the extension adds its own notice
+//     (a warning about a prompt from a link), which stays: it is there to protect the user.
 //     A VS Code may run on its own data folder (--user-data-dir), so the same folder has to be named here too.
 //   · Claude desktop, new session: claude://code/new?folder=… picks the folder. With &q= the text is filled in too, but
 //     the app then shows its warning about prompts that come from links, so the text is pasted.
@@ -30,7 +30,7 @@ struct SendDraft: Identifiable {
     var repoName: String
     var repoPath: String?           // nil: not a project folder the board knows; only existing sessions and copying
     var session: String? = nil      // LiveSession.id to preselect
-    var key: String? = nil          // the finding this instruction is about, remembered as 「Sent to: …」
+    var key: String? = nil          // the finding this instruction is about, remembered with where it was sent
 }
 
 /// An instruction built in the page's language, its text built again in the language instructions are written in
@@ -128,7 +128,7 @@ enum SendRoute {
 
     static func codeArgs(_ dir: String?, _ rest: [String]) -> [String] { (dir.map { ["--user-data-dir", $0] } ?? []) + rest }
 
-    /// The app process a session runs inside (VS Code of that account, iTerm, the desktop app …).
+    /// The app process a session runs inside (VS Code, iTerm, the desktop app …).
     static func appPid(_ pid: Int32) -> Int32? {
         var p = HostProbe.ppid(pid) ?? 0
         for _ in 0..<16 where p > 1 {
@@ -221,7 +221,7 @@ struct SendSheet: View {
     @State private var problem: String?
     @State private var rooms: [SendRooms.Room]?         // the running VS Codes, this project's first; nil while they are read
     @State private var why = SendRooms.Why.unknown      // why the first one is first
-    @State private var more = false                     // 「Somewhere else」 is open
+    @State private var more = false                     // the other-places fold is open
 
     private var sessions: [LiveSession] {
         let here = m.sessions.filter { s in
@@ -260,7 +260,7 @@ struct SendSheet: View {
     private func place(_ r: SendRooms.Room) -> SendTarget { .vscode(env: r.env, dir: r.dir) }
     private func isCode(_ t: SendTarget) -> Bool { if case .vscode = t { true } else { false } }
 
-    /// What is listed straight away, and what waits under 「Somewhere else」: one VS Code,
+    /// What is listed straight away, and what waits under the other-places fold: one VS Code,
     /// the one this project belongs to; all of them only when nothing says which.
     private var places: (main: [SendTarget], rest: [SendTarget]) {
         let talks: [SendTarget] = sessions.map { .session($0.id) }
@@ -508,7 +508,7 @@ enum SessionAsk {
     }
 }
 
-/// 「Send instruction」 beside a session's progress: what fits its state first, then the common ones.
+/// The instruction menu beside a session's progress: what fits its state first, then the common ones.
 struct SessionSendMenu: View {
     let s: LiveSession
     @Environment(AppModel.self) private var m

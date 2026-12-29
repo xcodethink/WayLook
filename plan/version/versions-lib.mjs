@@ -49,7 +49,7 @@ const stZh = (v) => (v.state && STATE_ZH[v.state]) || zh("status", v.status);
 const sh = (c, d) => { try { return execSync(c, { cwd: d, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], maxBuffer: 64 * 1024 * 1024, timeout: GIT_TIMEOUT }).trim(); } catch { return ""; } };
 const clean = (s) => String(s == null ? "" : s).replace(/[<>]/g, "").trim();
 const trunc = (s, n) => { s = clean(s); return s.length > n ? s.slice(0, n - 1) + "…" : s; };
-// Only real dates count (one in the right format that isn't on the calendar, such as February 30 or December 32, doesn't)
+// Only real dates count (one in the right format that isn't on the calendar, such as a month past 12 or a day its month does not have, doesn't)
 const isDate = (s) => {
   s = String(s || ""); if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
   const [y, m, d] = s.split("-").map(Number); const t = new Date(y, m - 1, d);

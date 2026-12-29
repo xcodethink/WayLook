@@ -4,9 +4,9 @@ import SwiftUI
 //
 // The Now, Structure and Plan pages share which conversation the pointer or the keyboard is on and which one is pinned
 // (`SessionFocus`). Each page lights what belongs to that conversation there and lets the rest step back: on Now its card
-// and the rows of 「Where they run」 that hold it; on Structure the blocks it wrote into and the plan item on its task card;
-// on Plan the item it works on. Beside it floats a card that says what it is doing, its step, how many files it changed
-// and what it waits for (`SessionFacts`). The Allowance page has its own map and focus (UsageFlow.swift).
+// and the rows of the census list (TerminalCensus) that hold it; on Structure the blocks it wrote into and the plan item
+// on its task card; on Plan the item it works on. Beside it floats a card that says what it is doing, its step, how many
+// files it changed and what it waits for (`SessionFacts`). The Allowance page has its own map and focus (UsageFlow.swift).
 
 @MainActor @Observable final class SessionFocus {
     static let shared = SessionFocus()
@@ -18,7 +18,7 @@ import SwiftUI
 
     @ObservationIgnored private var moves = 0
     /// Crossing the gap between two cards does not flash the page back to unlit: the light goes out only when nothing
-    /// else has been pointed at a moment later.
+    /// else has been pointed at 0.12 s later.
     func point(_ id: String, _ on: Bool) {
         moves += 1
         if on { hover = id; return }
@@ -84,7 +84,7 @@ enum SessionFacts {
 
 /// What lights on each page for the conversation pointed at (a LiveSession.id).
 enum SessionChain {
-    /// A row of 「Where they run」 holds it: its app, environment, window and its own row.
+    /// A row of the census list (TerminalCensus) holds it: its app, environment, window and its own row.
     static func census(_ n: CensusNode, _ id: String) -> Bool { n.sessions.contains(id) }
     /// The blocks of the structure map it wrote into.
     static func blocks(_ cards: [LevelCard], _ id: String) -> Set<String> {
@@ -94,7 +94,7 @@ enum SessionChain {
     static func item(_ c: TaskCard?) -> String? { c?.plan?.inPlan == false ? nil : c?.plan?.item.flatMap { $0.isEmpty ? nil : $0 } }
 }
 
-/// A conversation's line in the Structure page's 「Running」 card. Pointing at it (or the keyboard on it) lights its chain
+/// A conversation's line in the Structure page's running card. Pointing at it (or the keyboard on it) lights its chain
 /// and floats its card; a click pins it, and the pinned card under the status cards opens it.
 struct SessionPin: ViewModifier {
     let s: LiveSession

@@ -2,9 +2,9 @@ import Foundation
 
 // MARK: - What the structure page can see of an AI's changes
 //
-// A busy AI can run far more commands than it uses the write and edit tools, most of those in
-// working copies it made for itself outside the project's folder (`git worktree add`, in a temporary folder). Counting
-// only writes that name a path inside the project's folder would show such a project as untouched. So:
+// An AI can change files with commands as well as with the write and edit tools, also in working copies it made for
+// itself outside the project's folder (`git worktree add`, in a temporary folder). Counting only writes that name a path
+// inside the project's folder would show such a project as untouched. So:
 //  1. A file written in one of the project's registered working copies is the project's file. The copies are read from
 //     <repo>/.git/worktrees/<name>/gitdir, which holds the path of that copy's .git file. git is not run.
 //  2. When nothing was seen but a conversation of the project is running commands, the page does not say that no AI
@@ -76,11 +76,11 @@ enum ArchSeen {
 
     // MARK: What a conversation wrote, kept apart from its last forty actions
     //
-    // A conversation's list of actions holds the last forty, of every kind. When commands come fast, a write is
-    // pushed out of it within minutes, so 「wrote within the last 20 minutes」 would really mean 「within the last forty
+    // A conversation's list of actions holds the last forty, of every kind. Commands can push a write out
+    // of it, so 「wrote within the last 20 minutes」 would really mean 「within the last forty
     // actions」.
 
-    /// How long a write or a command counts as 「now」: the same 20 minutes on both sides.
+    /// How long a write or a command still counts as recent: the same 20 minutes on both sides.
     static let recent: Double = 20 * 60
 
     /// The conversation's writes so far plus the ones that just arrived. An hour is kept, 200 at most.

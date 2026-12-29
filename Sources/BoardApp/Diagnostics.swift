@@ -6,12 +6,11 @@ import AppKit
 // Every row says where it comes from and when. A source that has not run says so; nothing is made up.
 //   · Dependency vulnerabilities: `npm audit` / `pnpm audit` on the tracked lock files. Needs the network (the dependency lists are
 //     sent, no code). On its own at most once a day per project, and only when a project's System map tab is open.
-//   · Secrets: gitleaks, offline, on the files git tracks. Scanning the folder itself is slow on a large
-//     project, takes all cores and reports untracked files; a copy-on-write copy of the tracked files is much quicker.
-//     Values are redacted by gitleaks and only file, line and rule are ever decoded.
+//   · Secrets: gitleaks, offline, on a copy (copy-on-write where the volume allows) of the files git tracks, so
+//     untracked files are not scanned. Values are redacted by gitleaks and only file, line and rule are ever decoded.
 //   · Repeated fixes, to-do markers: the structure map's own numbers.
 //   · Found by AI: written by sessions with bin/board-finding. Kind 标准 is a gap against a standard the project was
-//     checked against; those make 「Short of the standard」, the first section.
+//     checked against; those make the section of gaps to the standard, the first one.
 //   · Slow: only findings with a measured time. Code alone cannot show speed.
 //   · Above them, serious problems by tier, automated checks and uncommitted changes (DiagQuality.swift).
 
@@ -19,8 +18,8 @@ enum Diag {
     static let findingsDir = Paths.data + "/findings"
     static let cacheDir = Paths.data + "/cache/diag"
     /// The user turned the network check off in Settings. It covers the two things the board asks online (the npm
-    /// advisory database, and GitHub for the results of a project's automated checks), so with it off the board never
-    /// goes online by itself, not even from 「Check now」.
+    /// advisory database, and GitHub for the results of a project's automated checks), so with it off neither of
+    /// them goes online, not even from the check-now button.
     static let depsOffKey = "diag.depsCheckOff"
     static var depsOff: Bool { UserDefaults.standard.bool(forKey: depsOffKey) }
     /// Whether to ask the npm advisory database now: never while it is off; otherwise when asked, or once a day.
@@ -45,7 +44,7 @@ enum Diag {
 // a finding's kind and severity are what bin/board-finding accepts and writes into the project's record (`漏洞`
 // (vulnerability) / `bug` / `慢` (slow), `高` / `中` / `低` (high / medium / low); it refuses anything else), the board's own
 // findings use the same ones, and `有` (yes) and `根目录` (root) below are kept in the cache on disk. They stay as they are in every language; where one is shown, the shown word is made
-// from it, so a page in English still sorts, colours and groups by the same codes.
+// from it, so a page in any language still sorts, colours and groups by the same codes.
 
 struct DepVuln: Codable, Equatable {
     var name: String
@@ -53,7 +52,7 @@ struct DepVuln: Codable, Equatable {
     var range: String
     var direct: Bool
     var dev: Bool               // only used while developing, in every lock file that has it
-    var fix: String?            // 「14.2.25」, or `有` (yes) when the tool only says a fix exists
+    var fix: String?            // a version such as `x.y.z`, or `有` (yes) when the tool only says a fix exists
     var dirs: [String]
     var title: String?
 
@@ -64,7 +63,8 @@ struct SecretHit: Codable, Equatable {
     var file: String
     var line: Int
     var rule: String
-    /// Rules that match by shape of a name or by randomness; in tests and documents they are nearly always examples.
+    /// Found by a rule that matches by the shape of a name or by randomness, or in tests or documents: taken as a likely
+    /// example.
     var weak: Bool {
         ["generic-api-key", "curl-auth-header", "curl-auth-user", "jwt"].contains(rule)
             || file.range(of: #"(^|/)(tests?|__tests__|specs?|fixtures?|mocks?|__mocks__|examples?|docs)/|\.(test|spec)\.|\.md$"#, options: [.regularExpression, .caseInsensitive]) != nil
@@ -81,7 +81,7 @@ struct DiagCache: Codable {
     var secrets: [SecretHit]?
     var secretsAt: Date?
     var secretsKey = ""
-    /// 「Broken again」: what a finished check no longer found, and what came back after that (the date it had gone).
+    /// The broken-again list: what a finished check no longer found, and what came back after that (the date it had gone).
     var gone: [String: Date]?
     var back: [String: Date]?
 
@@ -133,7 +133,7 @@ struct DiagItem: Identifiable {
     var draft: SendDraft            // var: its text is built again when instructions are in another language (`instructions`)
     /// Only used while developing: one step less urgent in the list. The severity shown stays the source's own.
     var devOnly = false
-    /// When it had been gone before it came back: 「Broken again」.
+    /// When it had been gone before it came back: broken again.
     var again: Date?
 
     /// Most urgent first; what reaches users comes before what only runs on this computer; otherwise the given order.
@@ -220,7 +220,7 @@ enum DiagScan {
     static func merge(_ a: DepVuln, _ b: DepVuln) -> DepVuln {
         var x = a.rank / 2 <= b.rank / 2 ? a : b
         x.dirs = a.dirs + b.dirs.filter { !a.dirs.contains($0) }
-        x.direct = a.direct || b.direct; x.dev = a.dev && b.dev; x.fix = a.fix == b.fix ? a.fix : (a.fix != nil && b.fix != nil ? "有" : nil)  // not UI text: the mark for 「a fixed version exists, which one is not known」, stored in the cache
+        x.direct = a.direct || b.direct; x.dev = a.dev && b.dev; x.fix = a.fix == b.fix ? a.fix : (a.fix != nil && b.fix != nil ? "有" : nil)  // not UI text: the mark that a fixed version exists but not which one, stored in the cache
         return x
     }
 
@@ -529,7 +529,7 @@ enum DiagItems {
             let before = old.map { LA("\n- 这个问题修好过（\($0.id)，\($0.closed ?? "")），当时写的做法：\($0.note ?? L("没写"))。先查清上次为什么没守住，再改。") } ?? ""
             let retest = kind == .slow ? LA("，用同样的办法再测一次耗时") : ""
             let proof = kind == .slow ? LA("重测，给出改前改后的耗时") : LA("补一个能复现原问题的测试，先看它红、再看它绿")
-            // In Chinese these are the words the record keeps; in English, the names the panel gives its sections.
+            // In Chinese these are the words the record keeps; in other languages, the names the panel gives its sections.
             let kindWord = kind == .vuln ? L("漏洞") : kind == .slow ? L("慢") : f.kind == "bug" ? L("bug") : f.kind
             var item = make(r, key: "find:\(f.id):\(f.found)", kind: kind, sev: f.severity, title: f.title + (f.measured.map { L("（实测 \($0)）") } ?? ""),
                         source: [f.source ?? L("AI 记下的"), f.foundAt.map { L("\(ago($0, now))发现") }, f.id].compactMap { $0 }.joined(separator: " · "), place: f.where,
@@ -597,9 +597,10 @@ enum DiagItems {
         return d
     } }
 
-    /// Blocks that keep being fixed: at least 10 fix commits and a fifth of this level's. The title gives what the counts
-    /// show (the share of this block's commits that were fixes, the same share for the rest of the level, the file fixed
-    /// most); whether the fixes share a cause is for the fix instruction to find out, not for the title to claim.
+    /// Blocks that keep being fixed: of the two blocks with the most fix commits, those with at least 10 and a fifth of
+    /// this level's. The title gives what the counts show (the share of this block's commits that were fixes, the same
+    /// share for the rest of the level, the file fixed most); whether the fixes share a cause is for the fix instruction
+    /// to find out, not for the title to claim.
     static func hot(_ r: RepoState, _ g: ArchGraph, _ level: ArchLevel) -> [DiagItem] {
         var blocks: [(id: String, title: String, fix: Int)] = []
         for lane in ["F", "M", "B"] { for c in level.lanes[lane] ?? [] where c.kind == .node { blocks.append((c.id, c.title, c.fix)) } }
@@ -628,7 +629,7 @@ enum DiagItems {
 
     static func todo(_ r: RepoState, _ g: ArchGraph, _ live: [ArchLiveSession]) -> [DiagItem] { instructions(\.draft.text) {
         guard let n = g.rootNode, n.todo > 0 else { return [] }
-        return [make(r, key: "todo", kind: .bug, sev: "低", title: L("代码里留着 \(num(n.todo)) 处 TODO / FIXME"), source: L("代码扫描 · 提交 \(g.head.prefix(7))"), place: nil, size: L("小：看 \(num(n.todo)) 处"),  // not UI text: `低` (low) is a stored severity
+        return [make(r, key: "todo", kind: .bug, sev: "低", title: L("代码里留着 \(num(n.todo)) 处 TODO / FIXME"), source: g.head.isEmpty ? L("代码扫描 · 还没有提交") : L("代码扫描 · 提交 \(g.head.prefix(7))"), place: nil, size: L("小：看 \(num(n.todo)) 处"),  // not UI text: `低` (low) is a stored severity
                      what: L("列出每一处，分清哪些要修、哪些过时了"), writes: L("先只看不改"),
                      text: LA("""
                      项目 \(r.name) 的代码里有 \(num(n.todo)) 处 TODO / FIXME / HACK。先只读、不改文件：
@@ -654,7 +655,7 @@ enum DiagItems {
                   3. 明显慢的、某一段占了一半以上时间的，逐条记到看板：
                      \(Diag.tool) add --kind 慢 --severity 高|中|低 --title "一句话" --where 文件:行 --measured "实测耗时" --detail "怎么测的、慢在哪一段" --source "性能体检"
                   没有测过的不要记成慢，推断的不要写进去。
-                  """) + tail(), repoName: r.name, repoPath: r.path, key: r.name + "|check:性能体检")  // not UI text: key that records 「already sent」
+                  """) + tail(), repoName: r.name, repoPath: r.path, key: r.name + "|check:性能体检")  // not UI text: key of the send record
     } }
 }
 
@@ -679,7 +680,7 @@ struct StandardTally {
         self.draft = draft
     }
 
-    /// 「Checked against: …」, up to three standards; nil when no open gap names one.
+    /// The line naming the standards checked against, up to three; nil when no open gap names one.
     var against: String? {
         names.isEmpty ? nil : L("对照：") + names.prefix(3).joined(separator: L("、")) + (names.count > 3 ? L(" 等 \(names.count) 份") : "")
     }

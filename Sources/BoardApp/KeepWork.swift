@@ -99,7 +99,7 @@ extension AppModel {
         return card(for: s) == nil ? t : L("\(t)，先显示上次读到的")
     }
 
-    /// 「No need to carry on」: off the list for good.
+    /// Not to be carried on: off the list for good.
     func dismissClosed(_ session: String) {
         closed.removeAll { $0.session == session }
         ClosedStore.save(closed)

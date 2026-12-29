@@ -12,7 +12,7 @@ struct SessionFile {
 
     /// The title of a session Claude has not named yet. Pages that look for "no name" compare with this, never with
     /// the word they show.
-    static let unnamed = "（未命名）"  // not UI text: constant for telling 「unnamed」; pages show LiveSession.shownTitle
+    static let unnamed = "（未命名）"  // not UI text: the constant for an unnamed session; pages show LiveSession.shownTitle
 }
 
 /// What the board rereads from disk every two seconds and on every change to a status file: the status files, whether
@@ -20,9 +20,9 @@ struct SessionFile {
 ///
 /// The two-second look and the file events run it on `queue`, never on the main thread. With the board out of sight the
 /// system lowers its priority, and on a busy machine these listings and file checks, done on the main thread, can hold
-/// it for seconds: a click on the menu bar icon at that moment would wait as long. AppModel.reloadSessions() still
-/// calls `look` directly (at start-up, after a language switch, when a Codex record not seen before appears), where
-/// waiting for the answer is the point.
+/// it long enough that a click on the menu bar icon waits. AppModel.reloadSessions() still calls `look` directly (at
+/// start-up, after a language switch, when a Codex record not seen before appears), where waiting for the answer is the
+/// point.
 final class SessionScan: @unchecked Sendable {
     static let shared = SessionScan()
     static let queue = DispatchQueue(label: "board.scan", qos: .userInitiated)
@@ -74,7 +74,7 @@ final class SessionScan: @unchecked Sendable {
     private func transcript(_ sid: String) -> String? {
         lock.lock(); let known = pathBySid[sid], miss = missAt[sid]; lock.unlock()
         if let known { return known }
-        // Looked for again on every look (2 s): a new conversation has its status file a moment before its record, and a
+        // Looked for again on every look (2 s): a new conversation can have its status file before its record, and a
         // question asked right at the start should show at once. It costs one listing of the record folders.
         if let miss, Date().timeIntervalSince(miss) < 1.5 { return nil }
         var hit: String?

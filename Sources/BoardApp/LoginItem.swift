@@ -4,7 +4,7 @@ import AppKit
 
 /// Open at login: supported, on by default, and the user can turn it off.
 /// - The default is applied once, the first time the installed app starts. After that the app never turns it
-///   back on by itself: turning it off here, or in System Settings › General › Login Items, sticks.
+///   back on by itself: turning it off here, or in the system's settings for apps that open at login, sticks.
 /// - Only an app bundle (…/WayLook.app) registers. A bare binary never touches the login items.
 @MainActor @Observable
 final class LoginItem {
@@ -90,13 +90,13 @@ struct SettingsView: View {
 }
 
 /// The two things the board asks online (the npm advisory database; GitHub for a project's automated checks) share this
-/// switch. On by default; off, the board never goes online by itself.
+/// switch. On by default; off, neither of them goes online.
 struct DepsCheckToggle: View {
     @AppStorage(Diag.depsOffKey) private var off = false
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             Toggle(L("联网查依赖漏洞和自动检查"), isOn: Binding(get: { !off }, set: { off = !$0 }))
-            Text(L("只把依赖清单（package.json 里的名字、版本、各类依赖、workspaces 和 overrides，加上锁文件）发给 npm 漏洞库，不发代码。打开项目的「系统结构」页时自动查，每个项目每天最多一次；点那里的「现在检查」会马上再查一次。关掉以后，看板自己不会联网。"))
+            Text(L("只把依赖清单（package.json 里的名字、版本、各类依赖、workspaces 和 overrides，加上锁文件）发给 npm 漏洞库，不发代码。打开项目的「系统结构」页时自动查，每个项目每天最多一次；点那里的「现在检查」会马上再查一次。关掉以后，这两项都不再联网。"))
                 .font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             Text(L("这个开关也管自动检查：项目里有 .github/workflows 的，用这台电脑上的 gh 问 GitHub 这条开发线上每项检查最近一次的结果，只问仓库名和分支，不发代码。打开 WayLook 后第一次看某个项目的「系统结构」页时问一次，之后每个项目每小时最多一次；点那里的「现在检查」会马上再问。"))
                 .font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
@@ -111,8 +111,8 @@ struct LanguagePicker: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             // The button holds only the language's name: with how far it is checked beside it, a long language does not
-            // fit this window (「Français · Traduit automatiquement, non r…」). The menu still lists each language with
-            // that, and the line under it says it for the language the pages are in.
+            // fit this window. The menu still lists each language with that, and the line under it says it for the
+            // language the pages are in.
             LabeledContent(L("语言")) {
                 Menu {
                     Picker(L("语言"), selection: $lang.choice) {
@@ -136,10 +136,9 @@ struct LanguagePicker: View {
         }
     }
 
-    /// The Chinese is the original; every other language is machine translated until `Lang.reviewed` lists it.
+    /// The Chinese is the original; every other language is machine translated.
     static func checked(_ c: Lang.Choice) -> String {
         if c == .zh { return L("原文") }
-        if Lang.reviewed[c.rawValue] != nil { return L("已有人校对") }
         return L("机器翻译，未经校对")
     }
 }

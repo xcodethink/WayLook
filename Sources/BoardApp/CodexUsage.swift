@@ -172,10 +172,13 @@ final class CodexUsageScanner {
     private var quarter = (n: -1, day: "", minute: 0)
     private let projects = UsageScanner(root: "", cacheDir: nil)
 
-    private let cacheDir = UsageStore.codexCacheDir
-    private let sp = UsageStore.codexCacheDir + "/state.json"
-    private let pp = UsageStore.codexCacheDir + "/parents.json"
-    init() { load() }
+    private let cacheDir: String, sp: String, pp: String
+    init() {
+        cacheDir = UsageStore.codexCacheDir
+        sp = cacheDir + "/state.json"
+        pp = cacheDir + "/parents.json"
+        load()
+    }
 
     // MARK: cache
 

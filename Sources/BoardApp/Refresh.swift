@@ -3,17 +3,15 @@ import AppKit
 
 // When the page is redrawn.
 //
-// Records are read the moment they are written, but a page redraw lays out the whole window, and a few working AIs
-// write several records a second. Redrawing on each one costs CPU even with the screen locked, and far more
-// on screen, nearly all of it layout and animation. So what the records add is collected per
-// session and put on the page in one go, every 3 s while a window can be seen. While none can, it waits until one
-// comes into view: a page nobody can see would still be laid out and drawn again, and a drawing of the whole window
-// takes a lot of memory for a moment. Anything that changes who is working and who is waiting for the user does not
-// wait: it shows at once, and the menu bar numbers with it.
+// Records are read the moment they are written, but a page redraw lays out the whole window, which is too much work to
+// do for every record. So what the records add is collected per session and put on the page in one go, every 3 s while a
+// window can be seen. While none can, it waits until one comes into view: a page nobody can see would still be laid out
+// and drawn again, and a drawing of the whole window takes a lot of memory for a moment. Anything that changes who is
+// working and who is waiting for the user does not wait: it shows at once, and the menu bar numbers with it.
 
 /// What a session's records have added since the page last showed them. While no window can be seen this waits for
 /// as long as that lasts, hours perhaps, so it keeps only what the page would keep: the last 40 steps and the last 40
-/// folders, and the file writes before those (the structure page goes by the writes of the last 20 minutes, however
+/// folders, and up to 200 file writes before those (the structure page goes by the writes of the last 20 minutes, however
 /// many steps came after them).
 struct Unshown {
     static let keep = 40, keepWrites = 200
@@ -80,20 +78,17 @@ final class RefreshGate {
 
 enum Motion {
     /// A conversation changing group, cards coming and going. While this runs the cards change width and their words
-    /// wrap again on every frame. A quarter of a second is still seen as a move and costs about half of the default
-    /// half second.
+    /// wrap again on every frame. A quarter of a second, half the default, so each move lays out half the frames.
     /// No bounce, here and in every other animation of the app. When a change made inside an animation also changes
     /// the window's size, a spring that overshoots leaves the content asking for a few points more than the window;
     /// the window grows again on every pass and never settles.
     static let move = Animation.smooth(duration: 0.25)
 }
 
-/// Moving a row to its new place animates for about half a second, and every frame of that lays out the whole window,
-/// each time a session starts or stops working. With several AIs busy that happens a few times a minute and
-/// is most of what the board uses while it stands open beside other work. So the page only moves while the
-/// user is in it; beside another app a change simply appears. The spinner and the light on the structure page are
-/// drawn by the system and keep running.
-/// The same with the system's 「Reduce motion」 on, for every move and fade at once.
+/// Moving a row to its new place takes `Motion.move`, and every frame of that lays out the whole window, each time a
+/// session starts or stops working. So the page only moves while the user is in it; beside another app a change simply
+/// appears. The spinner and the light on the structure page are drawn by the system and keep running.
+/// The same with the system's reduce-motion setting on, for every move and fade at once.
 struct StillBesideOtherApps: ViewModifier {
     @Environment(\.accessibilityReduceMotion) private var reduce
     func body(content: Content) -> some View {
@@ -165,15 +160,15 @@ extension AppModel {
         }
         // The system is short of memory: let go of what can be had again, now, whatever is in view.
         let p = DispatchSource.makeMemoryPressureSource(eventMask: [.warning, .critical], queue: .main)
-        p.setEventHandler { [weak self] in self?.letGo("pressure") }
+        p.setEventHandler { [weak self] in self?.letGo() }
         p.resume(); memoryPressure = p
     }
 
     // MARK: Resting
 
     /// `restAfter`: no window has shown the page for this long, so it is let go. `settleAfter`: after letting go, the
-    /// memory is handed back once more this much later, and the figure after read 2 s after that. The redraw that took
-    /// the page away gives its memory back over these seconds; handed back too early, most of it stays with the board.
+    /// memory is handed back once more this much later, since the redraw that took the page away gives its memory back
+    /// over these seconds.
     static let restAfter: TimeInterval = 600
     static let settleAfter: TimeInterval = 30
 
@@ -182,7 +177,8 @@ extension AppModel {
         if RefreshGate.pageSeen { wake(); return }
         let since = pageHiddenSince ?? now
         pageHiddenSince = since
-        if !resting, now.timeIntervalSince(since) >= Self.restAfter { letGo("hidden") }
+        guard !resting, now.timeIntervalSince(since) >= Self.restAfter else { return }
+        letGo()
     }
 
     func wake() {
@@ -192,9 +188,8 @@ extension AppModel {
 
     /// Lets go of what can be had again: the main window's page while no window shows it, the structure maps but the
     /// one on the page in view (each is read again from its saved copy when next shown), and the memory freed by that,
-    /// handed back to the system. One line in the run record says why and how much.
-    func letGo(_ why: String) {
-        let before = MainActor.assumeIsolated { Health.memoryNow }
+    /// handed back to the system.
+    func letGo() {
         let pageSeen = RefreshGate.pageSeen
         if !pageSeen && !resting { resting = true }
         var keep: String?
@@ -202,16 +197,10 @@ extension AppModel {
         let maps = ArchStore.shared.graphs
         if maps.keys.contains(where: { $0 != keep }) { ArchStore.shared.graphs = maps.filter { $0.key == keep } }
         // Taking the page away draws the window once more, which takes as much for a moment as any redraw. The freed
-        // memory is handed back once that has passed, again once the redraw has given its own back, and the figure
-        // after is read when that has settled.
+        // memory is handed back once that has passed, and again once the redraw has given its own back.
         DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
             malloc_zone_pressure_relief(nil, 0)
-            DispatchQueue.main.asyncAfter(deadline: .now() + max(0, Self.settleAfter - 3)) {
-                malloc_zone_pressure_relief(nil, 0)
-                DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
-                    MainActor.assumeIsolated { Health.shared.trimmed(why: why, before: before) }
-                }
-            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + max(0, Self.settleAfter - 3)) { malloc_zone_pressure_relief(nil, 0) }
         }
     }
 }

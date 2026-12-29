@@ -6,16 +6,12 @@
 import json, os, subprocess, sys, time
 
 
-def defaults_read(domain, key):
-    try:
-        return subprocess.run(["defaults", "read", domain, key], capture_output=True, text=True, timeout=5).stdout.strip()
-    except (OSError, subprocess.SubprocessError):
-        return ""
-
-
 def data_dir():
     """The board's data folder, the same one the app uses: the one in the app's settings, or the default."""
-    d = defaults_read("io.wayjet.waylook", "dataFolder")
+    try:
+        d = subprocess.run(["defaults", "read", "io.wayjet.waylook", "dataFolder"], capture_output=True, text=True, timeout=5).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        d = ""
     return os.path.expanduser(d) if d else os.path.expanduser("~/Library/Application Support/WayLook")
 
 
@@ -51,10 +47,10 @@ cpu("看不见时", [r for r in mins if not r["seen"]])
 
 # The standard is a response within 0.1 seconds wherever you click. Each minute over that goes into one of the classes below, checked from top to bottom; the first match wins:
 #   Page change: the late moments of this minute all came within 1 second after changing page, opening or closing a conversation's details, or opening a window; judged by "opening a page takes no more than 1 second".
-#   No time from the system · computer asleep: the background timer was late by about as much, so the whole program wasn't scheduled. The timer is allowed to be 0.2 seconds late anyway, so that is subtracted first;
+#   No time from the system · computer asleep: the background timer was late by at least half as much, so the whole program wasn't scheduled. The timer is allowed to be 0.2 seconds late anyway, so that is subtracted first;
 #     without subtracting it, ordinary minutes would land in this class too.
 #   No time from the system · just woke: the first two minutes after the computer wakes (no record for more than 150 seconds before, and no reopening in between).
-#   No time from the system · computer too busy: while the main thread waited, it was mostly "ready and queuing", yet used little CPU itself.
+#   No time from the system · computer too busy: while the main thread waited, it was "ready and queuing" at least half the time and on CPU itself less than half.
 #   The board itself stuck: everything else, including the main thread busy with its own work the whole time, or waiting on disk reads or locks.
 # other_main_cpu, other_ready and other_load are written only for a minute late by more than 0.1 s outside page changes.
 SLACK, AWAKE_GAP = 0.2, 150

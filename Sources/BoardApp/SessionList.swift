@@ -219,7 +219,7 @@ struct SessionRow: View {
 
 // MARK: - Show / hide the details pane
 
-/// The session shown last, so 「Show details pane」 brings it back.
+/// The session shown last, so showing the details pane brings it back.
 @Observable final class InspectorMemory {
     static let shared = InspectorMemory()
     var lastShown: String?

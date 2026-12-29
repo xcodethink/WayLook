@@ -11,7 +11,7 @@ struct ArchService: Identifiable, Hashable {
     let files: Int
     /// arch_scan.mjs names services and their kinds from a fixed table, some in Chinese (`浏览器自动化` (browser automation), `数据库` (database)).
     /// The page looks each one up in the word list; a name the list does not have (PostgreSQL) shows as it is.
-    /// `how` is a sentence the scanner writes; the page shows it through ToolWords.shown (English on English pages).
+    /// `how` is a sentence the scanner writes; ToolWords.shown puts it in the page's language outside Chinese.
     var shownName: String { L(Words(stringLiteral: name)) }
     var shownKind: String { L(Words(stringLiteral: kind)) }
 }
@@ -59,7 +59,7 @@ final class ArchNode: Identifiable {
     let inn: [String: Int]
     let edges: [ArchEdge]
     let mix: [String: Int]
-    /// 「Languages used」: most lines first. Empty for single files.
+    /// The languages section: most lines first. Empty for single files.
     let langs: [(name: String, files: Int, loc: Int)]
 
     var isFile: Bool { kind == "file" }
@@ -130,10 +130,11 @@ struct ArchGraph {
     let last: ArchLastChange?
     /// Whether the output has a `last` key; output without one is analysed again.
     let hasLast: Bool
+    /// The commit it was read at; empty in a repository with no commit yet.
     let head: String
     let generatedAt: Date?
     /// The days the change counts cover: the analyzer's window, or fewer when the repository's history is shorter
-    /// (a project started 7 days ago reads 「in the last 7 days」, not 56). Without `span` in the output, the window.
+    /// (a project with a shorter history counts only the days it has). Without `span` in the output, the window.
     let days: Int
     let codeFiles: Int
     let fileEdges: Int
@@ -282,7 +283,8 @@ struct ArchLiveSession: Identifiable {
     var expanded: Set<String> = []                 // "<repo>|<focus>|<lane>"
     /// Projects whose top level is drawn by package (the folders one level down) instead of by module.
     var byPackage: Set<String> = []
-    /// Projects whose map lights the blocks the last code commit changed (「Last change」 pressed). Not kept across launches.
+    /// Projects whose map lights the blocks the last code commit changed (the last-change button on). Not kept
+    /// across launches.
     var lastOn: Set<String> = []
 
     @ObservationIgnored private let queue: OperationQueue = {
@@ -345,15 +347,15 @@ struct ArchLiveSession: Identifiable {
         }
     }
 
-    /// Sessions that wrote inside this repo (any session, wherever it started), newest writes last. 「Inside」 includes the
-    /// working copies git has registered for it, wherever they are (ArchSeen), so an AI working in a copy of its own,
-    /// in a temporary folder, still shows.
+    /// Sessions that wrote inside this repo (any session, wherever it started), newest writes last. Inside here
+    /// includes the working copies git has registered for it, wherever they are (ArchSeen), so an AI working in a
+    /// copy of its own, in a temporary folder, still shows.
     static func live(_ m: AppModel, _ r: RepoState) -> [ArchLiveSession] {
         let now = m.tick
         let roots = ArchSeen.roots(of: r.path, now: now)
         var out: [ArchLiveSession] = []
         for s in m.sessions where !s.isStale(at: now) {
-            // Not the last forty actions alone: a write is pushed out of those within minutes by a busy conversation.
+            // Not the last forty actions alone: commands can push a write out of those.
             let writes: [(rel: String, time: Date)] = ArchSeen.writes(wrote: s.wrote, actions: s.actions, now: now).compactMap { a in
                 guard let p = a.path, let rel = ArchSeen.rel(p, roots: roots) else { return nil }
                 return (rel, a.time)

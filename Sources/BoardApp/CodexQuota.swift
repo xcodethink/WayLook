@@ -35,8 +35,8 @@ struct CodexQuota: Equatable {
 
 enum CodexQuotaReader {
     static let lookBack: TimeInterval = 8 * 86400
-    /// How much of a file's end is read: the last reply is nearly always near the end; a long tool output after it can
-    /// push it further back.
+    /// How much of a file's end is read: first the last 256 KB, then the last 4 MB, since a long tool output after the
+    /// last reply can push it further back.
     static let tails = [256 << 10, 4 << 20]
     private static let word = Data(#""rate_limits""#.utf8)
 
@@ -92,7 +92,7 @@ enum CodexQuotaReader {
 
     private enum Found { case quota(CodexQuota), odd, skip }
 
-    /// A reply's rate limits. A token_count without them (Codex writes null now and then) is skipped, not counted odd.
+    /// A reply's rate limits. A token_count whose rate_limits is missing or null is skipped, not counted odd.
     private static func found(_ o: [String: Any], path: String) -> Found {
         let p = o["payload"] as? [String: Any] ?? [:]
         guard p["type"] as? String == "token_count", let raw = p["rate_limits"], !(raw is NSNull) else { return .skip }
@@ -162,14 +162,14 @@ enum CodexQuotaText {
         return L("数字来自 Codex \(when(at)) 的回复")
     }
 
-    /// 「7-day window」, 「5-hour window」.
+    /// A window's length in days, hours or minutes, in the page's language.
     static func span(_ minutes: Int) -> String {
         if minutes % 1440 == 0 { return L("\("\(minutes / 1440)") 天一个窗口") }
         if minutes % 60 == 0 { return L("\("\(minutes / 60)") 小时一个窗口") }
         return L("\("\(minutes)") 分钟一个窗口")
     }
 
-    /// 「1/2 03:04」, 「Jan 2, 03:04」: a day and a time of day, in this Mac's time.
+    /// A day and a time of day, in the page's language and this Mac's time.
     static func when(_ d: Date) -> String {
         let c = Calendar.current.dateComponents([.month, .day, .hour, .minute], from: d)
         let hm = String(format: "%02d:%02d", c.hour ?? 0, c.minute ?? 0)

@@ -203,7 +203,7 @@ struct NowView: View {
                     .padding(.vertical, 40)
                 }
                 if let only, (only == .busy && busy.isEmpty) || (only == .waiting && waiting.isEmpty) || (only == .stale && stale.isEmpty) {
-                    // Whole sentences: English puts the group and the place in another order.
+                    // Whole sentences: languages put the group and the place in different orders.
                     Text(host.map { L("\($0.title) 里没有\(only.title)的会话了") } ?? L("现在没有\(only.title)的会话了")).font(T.body).foregroundStyle(.secondary)
                 }
                 if !waiting.isEmpty && (only == nil || only == .waiting) {
@@ -246,7 +246,7 @@ struct NowView: View {
                         }
                     }
                 }
-                Text(L("项目、你的原话、动作和自报进度来自 Claude Code 的会话记录；类型、频道、计划、阶段、验收标准和参照来自 AI 开工时登记的任务卡。文件一变就刷新。"))
+                Text(L("项目、你的原话、动作和自报进度来自 Claude Code 和 Codex 的会话记录；类型、频道、计划、阶段、验收标准和参照来自 AI 开工时登记的任务卡。文件一变就刷新。"))
                     .font(T.meta).foregroundStyle(Color.faint).fixedSize(horizontal: false, vertical: true)
             }
             .padding(T.pad)
@@ -272,7 +272,7 @@ struct NowView: View {
         var title: String { self == .busy ? L("在干活") : self == .waiting ? L("等你") : L("闲置超过 2 小时") }
     }
     var kind: Kind?
-    /// One app or one window / terminal, set from 「Where they run」 (NowCensus.swift).
+    /// One app or one window / terminal, set from the census list (TerminalCensus in NowCensus.swift).
     var host: HostKey?
 }
 
@@ -332,7 +332,7 @@ struct WorkCard: View {
         let drift = m.drift(for: s)
         let selected = m.selectedSession == s.id
         let long = !s.busy && s.waitingMinutes(at: m.tick) > 15
-        // Another conversation is pointed at (here or in 「Where they run」): this one steps back.
+        // Another conversation is pointed at (here or in the census list, TerminalCensus): this one steps back.
         let lit = focus.hover == s.id
         let dim = focus.hover != nil && !lit
 
@@ -404,7 +404,7 @@ struct WorkCard: View {
         }
         .padding(.vertical, 16).padding(.leading, s.busy ? 16 : 20).padding(.trailing, 16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .glassCard(fill: hover || selected || lit ? Color.tileHover : Color.tile, selected: selected)
+        .glassCard(hover: hover || selected || lit, selected: selected)
         .overlay(alignment: .leading) {
             if !s.busy {
                 Capsule().fill(Color.wait.opacity(long ? 1 : 0.45)).frame(width: 3).padding(.vertical, 14).padding(.leading, 8)
@@ -419,7 +419,7 @@ struct WorkCard: View {
         .byKeyboard { withAnimation(.smooth) { m.selectedSession = selected ? nil : s.id } }
         .keyboardFocus { focus.point(s.id, $0) }
         .onDisappear { if hover { focus.gone(s.id) } }
-        // Not `.combine`: the card holds the 「Send instruction」 menu, and combined, a press from a screen reader opens that menu.
+        // Not `.combine`: the card holds the instruction menu, and combined, a press from a screen reader opens that menu.
         .accessibilityElement(children: .contain)
         .accessibilityLabel((s.busy ? L("在干活，") : L("等你，")) + SessionUse.shown(card?.project ?? s.repo) + L("，") + (card?.title ?? s.shownTitle)
                             + L("，") + (s.busy ? L("这一轮已经 ") : L("已经等了 ")) + spoken(m.tick.timeIntervalSince(s.statusSince)))
@@ -437,7 +437,7 @@ struct WorkTags: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             // On one line while the tags' own words fit, the plan item using what is left of it; otherwise one tag a
-            // line, so a long type in a long language (「Corrección de seguridad」) never cuts 「In the plan」 itself.
+            // line, so a long type never cuts the plan tag itself.
             LineOrStack(spacing: 16, lineSpacing: 6) { tags }
             if let steps = card?.steps, !steps.isEmpty {
                 let cur = card?.currentStep
@@ -449,7 +449,7 @@ struct WorkTags: View {
                 }
             } else if let p = s.progress {
                 // Who said it and how long ago stay whole: on the same line while the step's name still has 80 pt
-                // beside them, otherwise on a line of their own (French and Spanish say it at length).
+                // beside them, otherwise on a line of their own.
                 LineOrStack(spacing: 8, lineSpacing: 4) {
                     HStack(spacing: 8) {
                         StageMeter(states: (1...p.total).map { $0 < p.index ? "done" : $0 == p.index ? "doing" : "todo" })
@@ -483,8 +483,8 @@ struct WorkTags: View {
     }
 }
 
-/// 「1 hour 4 minutes」 for a screen reader, where the page shows 1:04:42. In English one and more read differently
-/// (「1 minute」, 「5 minutes」), so the ones are their own sentences; in Chinese they come out the same.
+/// Hours and minutes in words for a screen reader, where the page shows h:mm:ss. Languages say one and more
+/// differently, so the ones are their own sentences.
 func spoken(_ t: TimeInterval) -> String {
     let m = max(0, Int(t)) / 60, h = m / 60, r = m % 60
     if m < 1 { return L("不到 1 分钟") }
@@ -495,8 +495,8 @@ func spoken(_ t: TimeInterval) -> String {
 struct Tag: View {
     enum Tone { case secondary, tertiary, wait }
     let text: String
-    /// What the user wrote, after the board's word (「On plan · <item>」). It is cut before the board's word is, and a
-    /// row deciding whether it fits on one line does not count it unless `detailCounts`.
+    /// What the user wrote, after the board's own plan word. It is cut before the board's word is, and a row deciding
+    /// whether it fits on one line does not count it unless `detailCounts`.
     var detail: String? = nil
     var detailCounts = false
     var dot: Color? = nil
@@ -506,7 +506,7 @@ struct Tag: View {
     var body: some View {
         HStack(spacing: 5) {
             if let dot { RoundedRectangle(cornerRadius: 2).fill(dot).frame(width: 8, height: 8) }
-            // Not read out: the system names the tick 「selected」, which sounds like a ticked box.
+            // Not read out: the system reads the tick as a selected state, which sounds like a ticked box.
             if let symbol { Image(systemName: symbol).font(.system(size: 10, weight: .semibold)).accessibilityHidden(true) }
             if let detail {
                 HStack(spacing: 0) {
@@ -545,7 +545,6 @@ struct StageMeter: View {
 /// The rolling is done by `RollingText` (Core Animation), not by a SwiftUI animation: see there for what that saves.
 struct ActionTrail: View {
     let s: LiveSession
-    @Environment(\.accessibilityReduceMotion) private var reduce
 
     var body: some View {
         let trail = Array(s.actions.filter { $0.id != s.current?.id }.suffix(2).reversed())
@@ -553,8 +552,7 @@ struct ActionTrail: View {
             HStack(spacing: 9) {
                 Spinner()
                 if let c = s.current {
-                    RollingText(id: c.id, parts: [.init(text: c.verb, ink: .secondary), .init(text: c.object.isEmpty ? "" : "  " + c.object, ink: .primary)],
-                                animate: !reduce)
+                    RollingText(id: c.id, parts: [.init(text: c.verb, ink: .secondary), .init(text: c.object.isEmpty ? "" : "  " + c.object, ink: .primary)])
                     Spacer(minLength: 6)
                     ElapsedText(since: c.time).font(T.num(11, .medium)).foregroundStyle(Color.faint)
                 } else {
@@ -569,7 +567,7 @@ struct ActionTrail: View {
                     Color.clear.frame(width: 12, height: 1)
                     // Older steps are told apart by a dimmer ink; both inks are ≥ 4.5 : 1 on the card.
                     RollingText(id: a.id, parts: [.init(text: a.verb, ink: .faint), .init(text: "  " + a.object, ink: i == 0 ? .secondary : .faint)],
-                                size: 12, weight: .regular, from: .above, animate: !reduce)
+                                size: 12, weight: .regular, from: .above)
                 }
             }
         }
@@ -653,7 +651,8 @@ struct SessionInspector: View {
                 }
                 SessionProcsField(s: s)
                 if let steps = c?.steps, !steps.isEmpty {
-                    // Steps that came after the plan the task started with: indented, with a 「New」 tag at the end.
+                    // Steps that came after the plan the task started with: indented, with a tag at the end marking
+                    // it added.
                     let added = CardGrowth.added(session: s.sessionId, current: steps.map(\.name))
                     let addedCount = steps.filter { added[$0.name] != nil }.count
                     Field(L("阶段"), source: addedCount == 0 ? nil : L("原计划还留着 \(steps.count - addedCount) 步 · 中途加了 \(addedCount) 步")) {
@@ -676,7 +675,7 @@ struct SessionInspector: View {
                                         .help(L("问这一步的情况：做到哪、依据是什么、还差什么")).accessibilityLabel(L("问第 \(i + 1) 步的情况"))
                                 }
                                 .padding(.leading, when == nil ? 0 : 18)
-                                // Whole sentences: in English the time sits elsewhere in the sentence.
+                                // Whole sentences: languages put the time in different places.
                                 .help(when == nil ? "" : (when!).map { L("开工时的计划里没有这一步，\($0.formatted(.dateTime.month(.defaultDigits).day().hour().minute().locale(Lang.shared.locale))) 加进来的。按任务卡每次保存留下的记录比对。") }
                                       ?? L("开工时的计划里没有这一步，后来加进来的。按任务卡每次保存留下的记录比对。"))
                             }
@@ -792,7 +791,7 @@ struct OverviewView: View {
                     Divider()
                     ForEach(repos) { r in
                         // The row makes itself one element and the click sits outside it, so a screen reader hears
-                        // 「button」 but cannot press it. The press is given to the row's own element here.
+                        // a button but cannot press it. The press is given to the row's own element here.
                         RepoRow(r: r).onTapGesture { m.page = .project(r.id) }.byKeyboard { m.page = .project(r.id) }
                             .accessibilityAction { m.page = .project(r.id) }
                             .accessibilityHint(L("打开这个项目的计划和提交"))
@@ -836,7 +835,7 @@ struct GitMissingNote: View {
     }
 }
 
-/// 「Needs your call」: the few things only the user can move, first on the overview.
+/// The section of the few things only the user can move, first on the overview.
 struct DecisionList: View {
     @Environment(AppModel.self) private var m
     var body: some View {
@@ -1080,7 +1079,7 @@ struct SectionHead: View {
 }
 
 /// A sentence with one number set in its own font. The sentence comes from L() whole, so each language keeps its own
-/// word order (`还剩 5 天`, word for word "left 5 days", and "5 days left"); the number is found in it and given the font.
+/// word order; the number is found in it and given the font.
 func numbered(_ sentence: String, _ number: String, _ font: Font) -> Text {
     guard let r = sentence.range(of: number) else { return Text(sentence) }
     return Text(String(sentence[..<r.lowerBound])) + Text(number).font(font) + Text(String(sentence[r.upperBound...]))
@@ -1537,7 +1536,7 @@ struct ItemRow: View {
         let facts = w.map { SessionFacts.make($0, card: m.card(for: $0)) }
         VStack(alignment: .leading, spacing: 8) {
             // The due button sits before the commit column, so the column lines up on every row. Centred, not on
-            // the title's baseline: in the app the button is taller than the title line and would push it down.
+            // the title's baseline: the button is taller than the title line and would push it down.
             HStack(alignment: .center, spacing: 12) {
                 Button(action: toggle) {
                     HStack(alignment: .firstTextBaseline, spacing: 10) {
@@ -1586,8 +1585,8 @@ struct ItemRow: View {
                         }
                     }
                     ItemActions(repo: repo, v: v, it: it)
-                    // The commits are one click away: the steps and Pass / Send back come first, and seven items with
-                    // one open still fit a 1440 × 900 window.
+                    // The commits are one click away: the steps and Pass / Send back come first, so seven items with
+                    // one open fit a 1440 × 900 window.
                     if !commits.isEmpty {
                         Button { withAnimation(.smooth) { showCommits.toggle() } } label: {
                             HStack(alignment: .firstTextBaseline, spacing: 6) {
@@ -1712,7 +1711,7 @@ struct CommitLine: View {
         let text = c.subject.replacingOccurrences(of: #"^[A-Za-z]+(\([^)]*\))?!?:\s*"#, with: "", options: .regularExpression)
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             ClassDot(c: c.cls)
-            // In Chinese when the title is English; the original stays in this line's tooltip.
+            // An English title in Chinese, on a Chinese page with translation on; the original stays in this line's tooltip.
             Text(CommitZh.shared.text(text)).font(T.small).lineLimit(1)
             if let item { Text(item).font(T.num(10, .semibold)).padding(.horizontal, 5).padding(.vertical, 1).background(Capsule().fill(Color.tileHover)) }
             Spacer(minLength: 8)

@@ -166,8 +166,8 @@ final class CodexState {
         scannedAll = true
     }
 
-    /// `found` was worked out from `from`, perhaps a moment ago and off the main thread; a rollout that a file event
-    /// added since stays.
+    /// `found` was worked out from `from`, either just now (refreshCandidates) or earlier off the main thread; a
+    /// rollout that a file event added since stays.
     func take(_ found: Set<String>, from: Set<String>) {
         candidates = found.union(candidates.subtracting(from))
         for p in tails.keys where !candidates.contains(p) { tails[p] = nil }
@@ -205,7 +205,7 @@ final class CodexState {
     }
 }
 
-/// What a Codex tool call did, in the same words as Claude's actions. Codex desktop wraps most tools in one code-mode
+/// What a Codex tool call did, in the same words as Claude's actions. Codex desktop can wrap a tool in one code-mode
 /// "exec" call whose input is JavaScript; the inner tool and its main argument are pulled out by pattern. Messages
 /// between Codex and its sub-agents are stored encrypted and are never shown. An empty result means "no action worth a
 /// row" (storing a helper, reading the clock).
@@ -253,7 +253,8 @@ func describeCodex(name: String, input: String, cwd: String?) -> [(icon: String,
             .trimmingCharacters(in: .whitespaces)
         return t.isEmpty ? nil : t
     }
-    // A shell helper stored earlier and called as eval(load('exec'))(`…`); Codex names it exec, vexec and so on.
+    // A shell helper stored earlier and called as eval(load('exec'))(`…`); Codex can store it under any name, and the
+    // pattern takes any made of letters, digits and underscores.
     let helper = (try! NSRegularExpression(pattern: #"eval\(load\(["'][A-Za-z0-9_]+["']\)\)"#))
         .firstMatch(in: input, range: NSRange(input.startIndex..., in: input)).flatMap { Range($0.range, in: input) }
     if let c = helper.flatMap({ quoted(from: $0.upperBound) }) ?? quoted(after: "cmd:") ?? quoted(after: "cmd :") {

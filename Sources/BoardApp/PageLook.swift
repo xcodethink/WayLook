@@ -41,6 +41,9 @@ enum QuotaLook {
         account == "default" ? 0xee8a62 : more[account.unicodeScalars.reduce(0) { $0 + Int($1.value) } % more.count]
     }
 
+    /// Whose a line is: the product's name in front, then the account or the window length.
+    private static func named(_ product: String, _ title: String) -> String { title == product ? product : product + " · " + title }
+
     static func claude(_ q: ClaudeQuota, resets: ClaudeQuota.Resets, pace: String?) -> QuotaLine {
         let r = ClaudeQuotaText.row(q, resets: resets)
         let w = r.dim ? nil : q.week
@@ -52,14 +55,14 @@ enum QuotaLook {
             : reset.flatMap { s in r.note.hasPrefix(s) ? (short ?? s) + String(r.note.dropFirst(s.count)) : nil } ?? r.note
         let notes = [first, pace, ClaudeQuotaText.source(q)].compactMap { $0 }
         return QuotaLine(mark: q.account == "default" ? "C" : String(q.account.prefix(1)), tint: tint(claude: q.account),
-                         title: r.title, value: r.value, short: short, used: w?.used, full: (w?.used ?? 0) >= 100, notes: notes)
+                         title: named("Claude", r.title), value: r.value, short: short, used: w?.used, full: (w?.used ?? 0) >= 100, notes: notes)
     }
 
     static func codex(_ q: CodexQuota, reset: [Bool], name: String?) -> [QuotaLine] {
         let source = CodexQuotaText.source(q, name: name)
         return CodexQuotaText.rows(q, reset: reset).enumerated().map { i, r in
             let w = q.kind == .found && !r.dim && i < q.windows.count ? q.windows[i] : nil
-            return QuotaLine(mark: "X", tint: codexTint, title: r.title, value: r.value, short: w == nil ? nil : r.note,
+            return QuotaLine(mark: "X", tint: codexTint, title: named("Codex", r.title), value: r.value, short: w == nil ? nil : r.note,
                              used: w?.used, full: w.map { $0.used >= 100 } ?? false,
                              notes: [r.dim ? r.note : nil, source].compactMap { $0 })
         }
@@ -68,7 +71,7 @@ enum QuotaLook {
     static func grok(_ q: GrokQuota, reset: Bool, stale: Bool) -> QuotaLine {
         let r = GrokQuotaText.row(q, reset: reset)
         let found = q.kind == .found && !r.dim
-        return QuotaLine(mark: "G", tint: grokTint, title: r.title, value: r.value, short: found && !r.note.isEmpty ? r.note : nil,
+        return QuotaLine(mark: "G", tint: grokTint, title: named("Grok", r.title), value: r.value, short: found && !r.note.isEmpty ? r.note : nil,
                          used: found ? q.used : nil, full: found && q.used >= 100,
                          notes: [r.dim ? r.note : nil, GrokQuotaText.source(q, stale: stale)].compactMap { $0 })
     }
@@ -222,8 +225,8 @@ struct FloatNote: View {
 }
 
 extension View {
-    /// The sentences behind a short line: in a card a third of a second after the pointer rests on it (one at a time,
-    /// it takes no clicks), and read out by VoiceOver as the line's hint.
+    /// The sentences behind a short line: in a card 0.35 s after the pointer rests on it, as a glossary bubble does
+    /// (one at a time, it takes no clicks), and read out by VoiceOver as the line's hint.
     @ViewBuilder func floatNote(_ title: String, _ lines: [String]) -> some View {
         if lines.isEmpty { self } else {
             background(NoteAnchor(title: title, lines: lines)).accessibilityHint(lines.joined(separator: "\n"))

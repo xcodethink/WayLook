@@ -55,7 +55,7 @@ enum AP {
 
 func wan(_ n: Int) -> String {
     if Lang.shared.isEnglish { return n >= 1_000_000 ? String(format: "%.1fM", Double(n) / 1e6) : n >= 10_000 ? String(format: "%.1fK", Double(n) / 1e3) : num(n) }
-    // The other translations: the language's own short form (1,2 k; 1.2万; 1.2만).
+    // The other translations: the language's own short form.
     if !Lang.shared.isChinese {
         return n >= 10_000 ? n.formatted(.number.notation(.compactName).precision(.fractionLength(0...1)).locale(Lang.shared.locale)) : num(n)
     }
@@ -80,7 +80,7 @@ struct LevelCard: Identifiable {
     let members: [String]
     /// The package a module belongs to when the top level is drawn by module (two 「data」 told apart).
     var pkg: String? = nil
-    var files = 0, loc = 0, churn = 0, fix = 0, sec = 0, todo = 0
+    var files = 0, loc = 0, churn = 0, fix = 0
     var canOpen = false
     var live: [LiveTag] = []
 
@@ -114,15 +114,16 @@ struct ArchLevel {
     /// For the files it changed outside this level, by name: the block under this level's nearest ancestor that holds the file.
     var lastAway: [String] = []
 
-    /// Blocks per row before the rest fold into 「Other blocks: N」: as many as fit the map's width (4–8), so a narrow
-    /// window does not squeeze the numbers off the blocks or push the row past the card.
+    /// Blocks per row before the rest fold into one card that counts them: as many as fit the map's width (4–8), so a
+    /// narrow window does not squeeze the numbers off the blocks or push the row past the card.
     static func cap(forWidth w: CGFloat) -> Int { max(4, min(8, Int((w - ArchRowLayout.labelW) / 190))) }
-    /// At most 6 service cards (5 + 「Other services: N」), so the row fits the card and the domain names stay readable.
+    /// At most 6 service cards (5, and one that counts the rest), so the row fits the card and the domain names stay
+    /// readable.
     static let svcCap = 6
 
     let kidIds: [String]
 
-    /// First folder of a repo-relative path, or 「root」 for a file at the top.
+    /// First folder of a repo-relative path, or the root's label for a file at the top.
     static func topDir(_ rel: String) -> String {
         let parts = rel.split(separator: "/")
         return parts.count > 1 ? String(parts[0]) : L("根目录")
@@ -178,7 +179,7 @@ struct ArchLevel {
             let size = x.isFile ? L("\(num(x.loc)) 行") : L("\(num(x.files)) 个文件 · \(wan(x.loc)) 行")
             var c = LevelCard(id: x.id, kind: .node, lane: x.layer, title: x.name,
                               sub: package(x).map { $0 + " · " + size } ?? x.desc ?? size, members: [x.id])
-            c.files = x.files; c.loc = x.loc; c.churn = x.churn; c.fix = x.fix; c.sec = x.sec; c.todo = x.todo
+            c.files = x.files; c.loc = x.loc; c.churn = x.churn; c.fix = x.fix
             c.canOpen = x.canOpen
             c.live = tagsByKid[x.id] ?? []
             c.pkg = package(x)
@@ -190,8 +191,6 @@ struct ArchLevel {
             c.files = xs.reduce(0) { $0 + $1.files }; c.loc = xs.reduce(0) { $0 + $1.loc }
             c.churn = xs.map(\.churn).max() ?? 0          // commits are not additive across blocks; show the busiest
             c.fix = xs.map(\.fix).max() ?? 0
-            c.sec = xs.map(\.sec).max() ?? 0
-            c.todo = xs.reduce(0) { $0 + $1.todo }
             c.live = Array(Set(xs.flatMap { tagsByKid[$0.id] ?? [] }))
             return c
         }
@@ -283,7 +282,7 @@ struct ArchLevel {
         }
     }
 
-    /// The number in 「N 层」: the columns that hold something.
+    /// The layer count in the map card's title: the columns that hold something.
     var laneCount: Int { ["F", "M", "B", "S"].filter { !(lanes[$0] ?? []).isEmpty }.count }
     var blockCount: Int { kidIds.count }
     var refs: Int { edges.filter { !$0.toService }.reduce(0) { $0 + $1.n } }
@@ -409,7 +408,7 @@ struct ArchBody: View, Equatable {
         .help(g.last == nil ? L("近 \(g.days) 天没有改到图上代码的提交。") : L("点亮最近一次改到代码的提交改过的块；再点一下关掉。"))
     }
 
-    /// While 「Last change」 is pressed: which commit it was and where on this level it landed.
+    /// While the last-change button is on: which commit it was and where on this level it landed.
     @ViewBuilder private func lastLine(_ level: ArchLevel) -> some View {
         if store.lastOn.contains(repo.id), let l = g.last {
             let rows = Set(["F", "M", "B"].flatMap { level.lanes[$0] ?? [] }.map(\.id))
@@ -441,7 +440,7 @@ struct ArchBody: View, Equatable {
         else { ArchChip(text: ArchSeen.quiet(commanding: commanding)) }
     }
 
-    /// The 「System map」 card: title and counts, the one-line summary, the rows, the legend.
+    /// The System map card: title and counts, the one-line summary, the rows, the legend.
     private func mapCard(_ level: ArchLevel, _ info: [String: BlockLive], width: CGFloat) -> some View {
         let liveN = info.filter { $0.value.now }.count
         let anyBad = info.values.contains { $0.bad }
@@ -475,7 +474,12 @@ struct ArchBody: View, Equatable {
         LineOrStack(spacing: 16, lineSpacing: 8, lastAtEnd: true) {
             crumbs(level)
             HStack(alignment: .firstTextBaseline, spacing: 10) {
-                ClockText { now in L("按提交 \(g.head.prefix(7)) 读出 · \(g.generatedAt.map { ago($0, now) } ?? "") · \(num(g.codeFiles)) 个代码文件 · \(num(g.fileEdges)) 条文件间引用 · 用时 \(String(format: "%.1f", Double(g.ms) / 1000)) 秒") }
+                ClockText { now in
+                    let read = g.generatedAt.map { ago($0, now) } ?? "", secs = String(format: "%.1f", Double(g.ms) / 1000)
+                    return g.head.isEmpty
+                        ? L("还没有提交 · \(read)读出 · \(num(g.codeFiles)) 个代码文件 · \(num(g.fileEdges)) 条文件间引用 · 用时 \(secs) 秒")
+                        : L("按提交 \(g.head.prefix(7)) 读出 · \(read) · \(num(g.codeFiles)) 个代码文件 · \(num(g.fileEdges)) 条文件间引用 · 用时 \(secs) 秒")
+                }
                     .font(T.meta).foregroundStyle(AP.ink)   // top-right row sits under the key light: primary ink keeps it ≥ 4.5 : 1
                     .help(L("只统计 git 里登记的代码文件；还没提交的新文件不在图上。相对路径的引用解析到 \(num(g.relResolved))/\(num(g.relResolved + g.relUnresolved))。"))
                 Button { store.ensure(repo, force: true) } label: {
@@ -745,7 +749,7 @@ struct ArchInspector: View {
             ForEach(Array(cells.enumerated()), id: \.offset) { _, c in
                 VStack(alignment: .leading, spacing: 1) {
                     Text(c.1).font(AP.big(size)).foregroundStyle(c.2).fixedSize()   // a cut number is a wrong number
-                    // Up to three lines, so long Spanish and French labels show whole.
+                    // Up to three lines, so long labels show whole.
                     Text(L(Words(stringLiteral: c.0))).font(T.meta).foregroundStyle(AP.ink3)
                         .lineLimit(3).fixedSize(horizontal: false, vertical: true).explain(c.0)
                 }

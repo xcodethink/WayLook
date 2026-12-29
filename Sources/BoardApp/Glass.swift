@@ -14,16 +14,15 @@ import AppKit
 // - "Help ensure legibility by using vibrant colors on top of materials": text uses the semantic styles
 //   (.primary / .secondary), which SwiftUI renders vibrant on materials. The third level is `Color.faint`
 //   (`.tertiary` is too faint for small text on the near-black base; see below).
-// - No light bands, spots or several coloured glows. The one exception is the single key light described at the end
-//   of this note.
+// - No light bands, spots or several coloured glows, and none around panels. The one exception is the single key light
+//   described at the end of this note.
 // - The page under the content is the same material under a deep tint: panels then sit lighter than the page, as
 //   things nearer the reader should, and small text keeps its contrast. The sidebar and toolbar stay untouched
 //   system glass.
 // - Glass over a flat colour looks flat, so panels are frosted glass over a light. Inside the window only ONE edge on
 //   the screen is bright: even, all-over light reads as a tint, and the same highlight on every panel reads as fake.
 //   So: near-black page, one light source past the top-right corner (KeyLight), and each panel's top edge catches that
-//   light by how close it is to it (the nearest one or two bright, the rest faint). No light bands, no glow around
-//   panels.
+//   light by how close it is to it (the nearest one or two bright, the rest faint).
 
 /// The desktop seen through the window, blurred by the system (`.underWindowBackground` is the material AppKit names for
 /// this place).
@@ -141,7 +140,7 @@ private struct LitEdge: View {
 /// Second-level text that stays readable on the system glass of the right-hand inspector.
 /// In the main window it is the system `.secondary`, which the system brightens on our tinted panels. On the
 /// inspector's Liquid Glass it is not brightened and would be fainter than `Color.faint`, the level below it, so there
-/// it is a fixed grey: white 68 %, as bright as `.secondary` in the main window.
+/// it is a fixed grey: white 68 %.
 struct SecondaryInk: ShapeStyle {
     func resolve(in env: EnvironmentValues) -> some ShapeStyle {
         env.onSystemGlass ? AnyShapeStyle(Color(white: 0.68)) : AnyShapeStyle(.secondary)
@@ -153,7 +152,7 @@ extension ShapeStyle where Self == SecondaryInk {
 }
 
 /// `Color.faint` for words drawn straight on system glass (the right-hand inspector). The glass takes on what is behind
-/// the window; 66 % white keeps 4.5 : 1 over a lighter window too, and stays a step below `SecondaryInk`'s 68 %.
+/// the window: 66 % white is chosen for 4.5 : 1 over a lighter window too, a step below `SecondaryInk`'s 68 %.
 struct FaintInk: ShapeStyle {
     func resolve(in env: EnvironmentValues) -> some ShapeStyle {
         env.onSystemGlass ? AnyShapeStyle(Color(white: 0.66)) : AnyShapeStyle(Color.faint)
@@ -183,9 +182,9 @@ extension Color {
 
 extension View {
     /// A content panel on a standard material (not Liquid Glass, which HIG reserves for controls and navigation).
-    /// `fill` is only used to show hover; `selected` draws the accent outline.
-    func glassCard(fill: Color = .tile, selected: Bool = false) -> some View {
-        modifier(GlassCard(hover: fill == .tileHover, selected: selected))
+    /// `selected` draws the accent outline.
+    func glassCard(hover: Bool = false, selected: Bool = false) -> some View {
+        modifier(GlassCard(hover: hover, selected: selected))
     }
 }
 

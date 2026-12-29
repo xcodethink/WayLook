@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Words that change with the clock, such as 「3 min ago」.
+/// Words that change with the clock (how long ago something happened).
 ///
 /// A page body that reads `AppModel.tick` is worked out again at every clock move, and the page is then drawn again
 /// whole, which on the usage, plan and structure pages costs a burst of memory each time. Only this small view reads

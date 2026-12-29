@@ -1,5 +1,6 @@
-#!/usr/bin/env node
-// Project board · structure analyzer (reads the repository, no dependencies)
+// WayLook · structure analyzer (reads the repository, no dependencies)
+// WayLook runs it in its own JavaScript engine (ScriptRunner.swift), where the git it starts gets the settings in
+// Command.swift.
 // Works out a system's structure from the code in a git repository, for the board's "structure" page:
 //   - Hierarchy: subsystem (has its own package.json / pyproject etc.) → folder → file; chains of single-child folders are merged;
 //   - References: TS/JS import/require (including tsconfig path aliases and workspace package names), Python import,
@@ -9,15 +10,16 @@
 //   - Changes in the last 56 days: how many commits changed each file, and how many of those were bug fixes or security-related (judged by commit subject);
 //   - The newest commit that changed code on the map (`last`): the code files it changed, so the board can light their blocks;
 //   - The number of to-do markers left in the code.
-// Usage: node arch_scan.mjs <repository folder> --out <file>
-// Changes no file of the repository and writes the one file named; only runs git ls-files / rev-parse / rev-list / log.
+// Usage: arch_scan.mjs <repository folder> --out <file>
+// Changes no file of the repository and writes the one file named (through a .tmp beside it); only runs git ls-files /
+// rev-parse / rev-list / log.
 
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 
 const [folder, flag, OUT] = process.argv.slice(2);
-if (flag !== "--out" || !OUT) { console.error("Usage: node arch_scan.mjs <repository folder> --out <file>"); process.exit(2); }
+if (flag !== "--out" || !OUT) { console.error("Usage: arch_scan.mjs <repository folder> --out <file>"); process.exit(2); }
 const repo = path.resolve(folder);
 const DAYS = 56;
 const t0 = Date.now();
@@ -38,8 +40,8 @@ const SKIP_FILE = /\.min\.(js|css)$|\.d\.ts$|\.bundle\.js$|-lock\.|\.map$|(^|\/)
 const MANIFEST = /(^|\/)(package\.json|pyproject\.toml|setup\.py|requirements\.txt|Package\.swift|go\.mod|Cargo\.toml|wrangler\.toml|wrangler\.jsonc?|pubspec\.yaml|build\.gradle(\.kts)?|composer\.json|Gemfile)$/;
 
 const all = git("ls-files", "-z").split("\0").filter(Boolean);
-let head = "";
-try { head = git("rev-parse", "HEAD").trim(); } catch { head = "（还没有提交）"; }
+let head = "";          // stays empty in a repository with no commit yet
+try { head = git("rev-parse", "HEAD").trim(); } catch {}
 const files = all.filter(p => CODE.has(path.extname(p).toLowerCase()) && !SKIP.test(p) && !SKIP_FILE.test(p)).sort();
 const fileSet = new Set(files);
 const text = new Map();
@@ -223,7 +225,7 @@ function resolvePyAbs(from, mod) {
   for (let n = parts.length; n > 0; n--) {
     const c = pyIndex.get(parts.slice(0, n).join("."));
     if (c && c.length) {
-      // Suffix matching can collide (many packages have a utils): require the file path to really end with the module path, then pick the one sharing the most folders with the importing file
+      // Suffix matching can collide (two packages can each have a utils): require the file path to really end with the module path, then pick the one sharing the most folders with the importing file
       const want = parts.slice(0, n).join("/");
       const ok = c.filter(f => { const s = f.slice(0, -3); return s === want || s.endsWith("/" + want) || f === want + "/__init__.py" || f.endsWith("/" + want + "/__init__.py"); });
       if (ok.length) return ok.sort((a, b) => sharedPrefix(b, from) - sharedPrefix(a, from) || a.length - b.length)[0];
@@ -259,7 +261,7 @@ const addEdge = (a, b, name) => {
   e.n++; if (name) e.names.set(name, (e.names.get(name) || 0) + 1);
 };
 // A marker counts only right after a comment opener (// /* * # -- <!--), so the word inside a string or a UI label doesn't.
-// The opener itself must be outside a string on its line (test data often writes a comment as a string), and `--` must
+// The opener itself must be outside a string on its line (test data can write a comment as a string), and `--` must
 // not be part of a row of dashes. Strings are followed per line only; in Rust `'` also starts a lifetime, so it is no quote there.
 // A lone quote earlier on the line (an apostrophe in markup text, a Rust '"') hides a real comment after it, so the count
 // can come out low. A marker on a line inside a string that spans lines (a template literal, a triple-quoted string), or
@@ -356,7 +358,7 @@ for (const p of files) {
   }
 }
 
-// ---------- Commits in the last N days: change counts, bug fixes, security ----------
+// ---------- Commits in the last 56 days: change counts, bug fixes, security ----------
 // Bug fix: when there is a conventional-commit prefix, the prefix decides (fix/hotfix are; feat, docs, chore, refactor and the like aren't); security, Chinese prefixes and no prefix are judged by keywords.
 // The keywords don't include a bare "bug": it would also count "debug".
 // A revert (git's `Revert "…"`, or a `revert:` prefix) undoes a change rather than fixing anything, even when it undoes a fix.
@@ -372,7 +374,7 @@ const isFix = (subj) => {
   return FIX_KW.test(subj);
 };
 const SEC_RE = /secur|vuln|\bcve\b|\bxss\b|csrf|inject|\bssrf\b|\brce\b|安全|漏洞|越权|泄露|注入|鉴权绕过/i;
-// Commits in the last N days, and which files each one touched (by today's paths).
+// Commits in the last 56 days, and which files each one touched (by today's paths).
 // The window filters by commit time (--since-as-filter, available since git 2.37): --since stops reading at an old commit with a wrong date and misses commits further back that are still inside the window; older git falls back to --since.
 // Across renames: going from newest to oldest, record "old path → today's path", so commits from before a rename are also counted on today's file.
 const recentCommits = () => {
@@ -551,7 +553,7 @@ for (const e of fileEdges.values()) {
 // services, components, routes, lib and the like are modules and aren't split, except subsystems with their own manifest file), and the subfolders hold 60% or more of the files; with only one subfolder, 80% or more
 // (that is how wrapper folders such as src and packages/x get passed through).
 // Tests and tools aren't split, and neither are folders with many loose files, so one level never spreads into hundreds of blocks.
-// The split-out blocks are real folders and open just as before; the links at this level are re-totaled from file-level references, so references across packages can be drawn too.
+// The split-out blocks are real folders and open like any other block; the links at this level are re-totaled from file-level references, so references across packages can be drawn too.
 let overview;
 {
   const top = nodes.get(start);
@@ -564,7 +566,7 @@ let overview;
   for (;;) {
     const holdsModules = n => {
       const nm = n.name.toLowerCase().split("/").pop();
-      // Subsystems with their own manifest file (apps/web, engine) are containers and aren't judged by name
+      // Subsystems with their own manifest file are containers and aren't judged by name
       if (n.kind !== "system" && (BACK.has(nm) || MID.has(nm) || FRONT.has(nm) || TOOL.has(nm))) return false;
       const sub = n.kids.filter(c => !isFile(c)), share = sub.reduce((t, c) => t + nodes.get(c).fileCount, 0) / Math.max(1, n.fileCount);
       return sub.length >= 2 ? share >= 0.6 : sub.length === 1 && share >= 0.8;

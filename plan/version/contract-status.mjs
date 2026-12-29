@@ -4,7 +4,7 @@
 // ------------------------------------------------------------
 // Used by the board; it can also be wired into an AI session's start and end hooks: the boundaries show at the start, a progress line prints at the end.
 // The calculation is the board's own (versions-lib.mjs + system/p1-tiers.mjs), so the numbers in the conversation match the board's exactly.
-// GitHub checks are not queried (that needs the network and is too slow); they only affect reminders, not the delivered count.
+// GitHub checks are not queried (that needs the network); they only affect reminders, not the delivered count.
 //
 // Usage: node contract-status.mjs <project folder> [--today YYYY-MM-DD] [--classify "commit message"]
 //   --classify: also classifies that commit message by the board's rules (which item / docs / incident response / off plan); the result is in the commit field

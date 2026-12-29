@@ -47,16 +47,12 @@ class HoverSensorView: NSView {
     override func mouseExited(with event: NSEvent) { set(false) }
     override func viewWillMove(toWindow w: NSWindow?) { if w == nil { set(false) } }
 
-    /// Where the pointer is, in the window's coordinates; nil while the window cannot be seen (hidden, closed, covered).
-    func pointer(in w: NSWindow) -> NSPoint? {
-        guard w.isVisible, w.occlusionState.contains(.visible) else { return nil }
-        return w.mouseLocationOutsideOfEventStream
-    }
-
-    // Within its own bounds as well: a view does not clip to its bounds by default (macOS 14 on), and its visibleRect
-    // then reaches past them, as far as its parent can be seen.
+    /// Never while the window cannot be seen (hidden, closed, covered). Within its own bounds as well: a view does not
+    /// clip to its bounds by default (macOS 14 on), and its visibleRect then reaches past them, as far as its parent
+    /// can be seen.
     private func pointerIsOver() -> Bool {
-        guard let w = window, let p = pointer(in: w) else { return false }
+        guard let w = window, w.isVisible, w.occlusionState.contains(.visible) else { return false }
+        let p = w.mouseLocationOutsideOfEventStream
         return visibleRect.intersection(bounds).contains(convert(p, from: nil))
     }
 

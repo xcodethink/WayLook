@@ -1,6 +1,6 @@
 # WayLook press kit
 
-For bloggers, creators, and journalists writing about WayLook or making a video about it. You can use the text, videos, and images below right away. Before you do, please read "How you may use these materials" below.
+For bloggers, creators, and journalists writing about WayLook or making a video about it. You can use the text, videos, and images in this kit right away. Before you do, please read "How you may use these materials" below.
 
 [简体中文](PRESSKIT.zh-CN.md)
 
@@ -20,7 +20,7 @@ WayLook is a Mac app for people who build software with AI. It shows, in plain p
 
 AI keeps getting better at writing software, but most people can't see what it is changing or steer where it goes. So they keep clicking Yes and end up with a pile of features they'll never use. WayLook is a Mac app that draws your whole piece of software as one map. The part the AI is changing lights up. Before work starts, you agree on the jobs for this version and what counts as done. If the AI's task card shows work outside the plan, that part turns red. Even without reading any code, you can tell whether to step in.
 
-### Long (about 200 words)
+### Long (about 250 words)
 
 AI keeps getting better at writing software. Yet most people can't see what it is changing, can't read what it writes, and can't steer where it goes. The AI keeps asking whether to add something else along the way. The questions are short and technical, so you click Yes, and every Yes adds one more thing to build. Weeks later you find out that most of the extras were barely started, and the things you wanted most aren't finished.
 
@@ -37,7 +37,7 @@ When the AI should stop or keep going, WayLook drafts the message; nothing goes 
 | Works with | Claude Code and Codex: conversations, tokens, and quota. Grok: its weekly quota only, if the Grok app is installed |
 | Platform | Mac only. Building needs macOS 15.6 or later (for Xcode 26; newer Xcode 26 releases need macOS 26.2 or later); the app is set to run on macOS 14 or later. So far only tested on Apple silicon Macs running macOS 27 |
 | Interface language | Nine: Simplified Chinese (the original), Traditional Chinese, English, Japanese, Korean, Spanish, French, Hindi and Arabic. The other eight are machine translations that no one has checked yet. With Use system setting, it shows Simplified Chinese when the first language in the Mac's list is Simplified or Traditional Chinese (for any region) and English for any other language; a language set for WayLook alone in macOS's Language & Region settings comes first in that list. The others are chosen in Settings. A few places still show Chinese in the other languages, such as task cards |
-| How to get it | No installer yet. If you're comfortable in Terminal, you can build it from source with Xcode 26 or later |
+| How to get it | No installer yet. Build it from source, or ask Claude Code or Codex to build it with the README's commands. Either way needs Xcode 26 or later |
 | Code | Open source, AGPL-3.0-only, https://github.com/xcodethink/WayLook |
 | Data | Your code, conversations, and usage stay on your Mac. WayLook goes online by itself only to check for vulnerable dependencies (`npm audit` / `pnpm audit`) and to fetch a project's GitHub Actions results (`gh run list`) |
 | Website | https://waylook.wayjet.io/en/, in 9 languages |

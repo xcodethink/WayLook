@@ -1,6 +1,6 @@
 # WayLook 素材包
 
-给写文章、做视频介绍 WayLook 的博主和媒体。下面的文字、视频和图片可以直接用，用之前请看下面的「素材使用许可」。
+给写文章、做视频介绍 WayLook 的博主和媒体。这份素材包里的文字、视频和图片可以直接用，用之前请看下面的「素材使用许可」。
 
 [English](PRESSKIT.md)
 
@@ -37,7 +37,7 @@ WayLook 威路客是一个 Mac 应用，配合 Claude Code 和 Codex 用。它�
 | 配合的 AI 工具 | Claude Code、Codex：对话、token 和额度。Grok：装了 Grok 应用时，只有这一周的额度 |
 | 平台 | 只有 Mac。编译要 macOS 15.6 或更新（Xcode 26 的要求；较新的 Xcode 26 要 macOS 26.2 或更新），编译出来的应用设定的最低系统是 macOS 14；目前只在 macOS 27、Apple 芯片的 Mac 上测过 |
 | 界面语言 | 九种：简体中文（原文）、繁体中文、英文、日文、韩文、西班牙文、法文、印地文、阿拉伯文。另外八种是机器翻译，还没有人校对过。选「跟随系统」时，Mac 首选语言列表里排第一的是简体或繁体中文（哪个地区的都算），就显示简体中文，是其他语言就显示英文；在 macOS 的「语言与地区」设置里单独给 WayLook 设的语言，在这个列表里排第一。另外几种在设置里选。其他语言的界面里还有少数地方是中文，比如任务卡 |
-| 怎么装 | 还没有安装包；会用终端的可以从源码编译，需要 Xcode 26 或更新 |
+| 怎么装 | 还没有安装包；可以从源码编译，也可以让 Claude Code 或 Codex 照 README 里的命令替你编译，两种都要 Xcode 26 或更新 |
 | 代码 | 开源，AGPL-3.0-only，https://github.com/xcodethink/WayLook |
 | 数据 | 代码、对话和用量不离开本机；它自己只为两件事联网：查依赖漏洞（`npm audit` / `pnpm audit`），到 GitHub 取项目的自动检查结果（`gh run list`） |
 | 官网 | https://waylook.wayjet.io ，有 9 种语言 |

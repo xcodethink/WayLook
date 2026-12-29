@@ -1,7 +1,7 @@
 import AppKit
 import UserNotifications
 
-// MARK: - 「Waiting for you for over 15 minutes」 as a system notification
+// MARK: - A system notification when a session has waited too long
 //
 // Apple's rules for notifications: one per thing, never repeated; a click shows what it is
 // about, here the conversation itself; nothing private in it, so the title of the work and not the question's words.
@@ -57,7 +57,7 @@ final class Notify: NSObject, UNUserNotificationCenterDelegate {
 
     func ask() { center?.requestAuthorization(options: [.alert, .sound]) { _, _ in self.look() } }
 
-    /// Whether the system lets the board notify at all, so the switch does not show 「on」 while nothing can arrive.
+    /// Whether the system lets the board notify at all, so the switch does not show as on while nothing can arrive.
     func look() {
         center?.getNotificationSettings { s in
             DispatchQueue.main.async { AppModel.shared.notifyDenied = s.authorizationStatus == .denied }
@@ -85,7 +85,7 @@ final class Notify: NSObject, UNUserNotificationCenterDelegate {
     }
 
     /// The Claude accounts nearing their weekly limit. Called at each look, whether or not a window can be seen:
-    /// this is what tells the user while the board is out of sight. `pace` is the 「照现在的速度」 words of each account.
+    /// this is what tells the user while the board is out of sight. `pace` is each account's pace words (ClaudePace).
     func quota(_ qs: [ClaudeQuota], resets: [ClaudeQuota.Resets], pace: [String?]) {
         guard Self.quotaOn, let center else { return }
         let r = ClaudePace.due(qs, resets: resets, sent: Self.quotaSent)

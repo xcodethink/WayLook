@@ -69,18 +69,18 @@ enum UsageSource: String, CaseIterable, Identifiable {
         case .codexDesktop: return L("Codex 桌面版")
         case .codexVSCode: return L("Codex（VS Code）")
         case .codexAuto: return L("Codex 自动任务")
-        case .codexWork: return "Codex Work"  // not UI text: a product name, the same in both languages
+        case .codexWork: return "Codex Work"  // not UI text: a product name, the same in every language
         case .codexOther: return L("Codex（其他）")
         }
     }
 
-    /// Under a conversation on the map, after its project; nothing for the two 「other」 sources.
+    /// Under a conversation on the map, after its project; nothing for `claudeOther` and `codexOther`.
     var short: String? {
         switch self {
-        case .claudeVSCode, .codexVSCode: return "VS Code"  // not UI text: a product name, the same in both languages
+        case .claudeVSCode, .codexVSCode: return "VS Code"  // not UI text: a product name, the same in every language
         case .claudeDesktop, .codexDesktop: return L("桌面版")
         case .claudeAuto, .codexAuto: return L("自动任务")
-        case .codexWork: return "Codex Work"  // not UI text: a product name, the same in both languages
+        case .codexWork: return "Codex Work"  // not UI text: a product name, the same in every language
         case .claudeOther, .codexOther: return nil
         }
     }
@@ -120,7 +120,7 @@ enum UsageSource: String, CaseIterable, Identifiable {
 /// The index of where each Claude conversation was opened. Used on the usage queue only.
 final class ClaudeSources {
     static let current = 1
-    /// How far into a main record the entry point is looked for. Past it with none, the conversation is 「other」.
+    /// How far into a main record the entry point is looked for. Past it with none, the conversation is `claudeOther`.
     static let head = 1 << 20
     static let entry = UsageScanner.Pat("\"entrypoint\":\"", anchor: "y")
     /// One folder per index version, beside the usage cache.

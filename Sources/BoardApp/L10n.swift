@@ -41,12 +41,9 @@ import Observation
         }
     }
 
-    /// The languages someone has read against the Chinese, each with the day of the word list they read. A language that
-    /// is not here is a machine translation nobody has checked. Settings › Language says which, next to each one.
-    static let reviewed: [String: String] = [:]
     static let shared = Lang()
     nonisolated static let key = "ui.language"
-    /// Posted when the pages' language has changed (not merely the choice: 「Use system setting」 on a Chinese Mac is still Chinese).
+    /// Posted when the pages' language has changed (not merely the choice: following the system on a Chinese Mac is still Chinese).
     /// The model then puts together again what it wrote in the old language (AppModel.relocalize).
     nonisolated static let changed = Notification.Name("board.language.changed")
 
@@ -206,10 +203,10 @@ func LW(_ w: Words) -> String {
     String(String.UnicodeScalarView(L(w).unicodeScalars.filter { !(0x2066...0x2069).contains($0.value) }))
 }
 
-/// A count as the pages write it: with the separators of the page's language (1,621; 1 621); in Chinese exactly
-/// what "\(n)" gives. Only for counts a person reads; a line number or a port inside a file reference stays as it is.
+/// A count as the pages write it: with the separators of the page's language; in Chinese exactly what "\(n)" gives.
+/// Only for counts a person reads; a line number or a port inside a file reference stays as it is.
 func num(_ n: Int) -> String { Lang.shared.isChinese ? "\(n)" : n.formatted(.number.locale(Lang.shared.locale)) }
 
-/// A day as the pages write it outside Chinese: 「Mar 5」 in English, each translation its own way (「5 mars」 in
-/// French); nil in Chinese, where each caller keeps its own figures.
+/// A day as the pages write it outside Chinese: abbreviated month and day, in the page's language; nil in Chinese,
+/// where each caller keeps its own figures.
 func englishDay(_ d: Date) -> String? { Lang.shared.isChinese ? nil : d.formatted(.dateTime.month(.abbreviated).day().locale(Lang.shared.locale)) }

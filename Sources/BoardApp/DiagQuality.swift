@@ -23,12 +23,12 @@ enum Serious {
         var unresolved: Int { if case .list(let t, _) = self { return Serious.unresolved.reduce(0) { $0 + (t[$1] ?? 0) } }; return 0 }
         var total: Int { if case .list(let t, _) = self { return t.values.reduce(0, +) }; return 0 }
     }
-    static var rules: String { ((Paths.planDir as NSString).deletingLastPathComponent as NSString).appendingPathComponent("system/p1-tiers.mjs") }
+    static let rules = ((Paths.planDir as NSString).deletingLastPathComponent as NSString).appendingPathComponent("system/p1-tiers.mjs")
     static func listFile(_ repo: String) -> String { repo + "/docs/incidents/active-p1-queue.md" }
 
-    /// Reads the list with the shared rules (`readP1Table`, imported in front of it) and prints one JSON line. Titles:
-    /// the bold part of the title cell, else the part before「——」; markup stripped, at most 96 characters.
-    static let readerBody = #"""
+    /// Reads the list with the shared rules (`readP1Table`) and prints one JSON line. Titles: the bold part of the title
+    /// cell, else the part before「——」; markup stripped, at most 96 characters.
+    static let reader = "import { readP1Table } from \(ScriptRunner.quoted(rules));\n" + #"""
     const dir = process.argv[2];
     const tb = readP1Table(dir);
     const clean = (s) => String(s || "").replace(/[`*\[\]<>]/g, "").replace(/\s+/g, " ").trim();
@@ -47,7 +47,7 @@ enum Serious {
         guard FileManager.default.fileExists(atPath: listFile(repo)) else { return .noList }
         guard FileManager.default.fileExists(atPath: rules) else { return .failed(L("分档规则 p1-tiers.mjs 找不到")) }
         let at = ((rules as NSString).deletingLastPathComponent as NSString).appendingPathComponent("read-tiers.mjs")
-        let r = ScriptRunner.run(source: "import { readP1Table } from \(ScriptRunner.quoted(rules));\n" + readerBody, as: at, [repo], cwd: repo, timeout: 20)
+        let r = ScriptRunner.run(source: reader, as: at, [repo], cwd: repo, timeout: 20)
         guard let t = r.text, let j = (try? JSONSerialization.jsonObject(with: Data(t.utf8))) as? [String: Any] else {
             return .failed(r.trouble(L("分档规则")))
         }
@@ -167,7 +167,7 @@ enum Uncommitted {
         return parse(out)
     }
 
-    /// 「status」 passes a file through the content filter its folder names for it, and the filter is a program the
+    /// `git status` passes a file through the content filter its folder names for it, and the filter is a program the
     /// folder's own git settings name. Each one named there is given nothing to run, even when the user's own settings
     /// define a filter of the same name; filters defined only in the user's or the system's settings stay. nil when the
     /// settings could not be read.
@@ -205,7 +205,7 @@ struct DiagQuality {
     var checksTried: Date?       // the hourly limit counts attempts
 }
 
-/// Under the 「Diagnostics」 title: serious problems by tier, automated checks, uncommitted changes, and how far the
+/// Under the diagnostics title: serious problems by tier, automated checks, uncommitted changes, and how far the
 /// project is from its standard (the open gaps themselves are listed in the section below).
 struct QualityLines: View {
     let q: DiagQuality

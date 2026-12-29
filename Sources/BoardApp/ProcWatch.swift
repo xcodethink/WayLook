@@ -7,7 +7,7 @@ import Observation
 // Every ten seconds: the Mac's CPU and memory the way Activity Monitor counts them, and for each conversation the
 // processes under it. A process belongs to a conversation when the conversation's own process is among its parents.
 // When several conversations run in one process, what runs under it cannot be told apart, and the page says so
-// instead of guessing. The board never stops anything by itself: 「Stop it」 opens a sheet that lists what would end,
+// instead of guessing. The board never stops anything by itself: the stop button opens a sheet that lists what would end,
 // and only the user's yes there sends the signal.
 
 /// One process as the kernel lists it. Its name only: arguments can carry anything, and the page shows none.
@@ -17,7 +17,7 @@ struct ProcRow: Equatable {
     let start: UInt64
     /// User and system time so far, in nanoseconds; nil when the system does not tell (another user's process).
     let cpuNs: UInt64?
-    /// The 「Memory」 column of Activity Monitor (physical footprint), in bytes.
+    /// Activity Monitor's memory column (physical footprint), in bytes.
     let memory: UInt64
 }
 
@@ -97,7 +97,7 @@ enum MacUse {
                      compressed: UInt64(vm.compressor_page_count), size: UInt64(page))
     }
 
-    /// 「Memory Used」 in Activity Monitor: app memory (anonymous pages less purgeable ones) + wired + compressed.
+    /// Memory used as Activity Monitor counts it: app memory (anonymous pages less purgeable ones) + wired + compressed.
     static func used(_ p: Pages) -> UInt64 { (p.anon - min(p.anon, p.purgeable) + p.wired + p.compressed) * p.size }
 
     static func memory() -> (used: UInt64, total: UInt64)? {
@@ -143,7 +143,7 @@ enum ProcOwner {
         return out
     }
 
-    /// What 「Stop it」 ends: the commands the AI ran (shells right under the conversation's own process) and all
+    /// What the stop button ends: the commands the AI ran (shells right under the conversation's own process) and all
     /// that runs under them, deepest first. The conversation itself and the tools it keeps running (its other direct
     /// children) stay. Nothing for a conversation shared with others: its processes cannot be told apart.
     static func stopTargets(_ o: Owned, pid: Int32) -> [ProcRow] {
@@ -215,8 +215,8 @@ enum ProcPurpose {
 }
 
 enum ProcAlarm {
-    /// Above 60 and up by 25 in five minutes, or above 150 at any time. Off again under 40, so it does not flap.
-    /// A conversation normally has its tool servers and a few commands, far fewer.
+    /// 60 or more and up by 25 or more in five minutes, or 150 or more at any time.
+    /// Off again under 40, so it does not flap.
     static let floor = 60, rise = 25, ceiling = 150, clear = 40
     static let window: TimeInterval = 300
 
@@ -359,7 +359,7 @@ enum ProcAlarm {
         }
     }
 
-    /// 「Stop it」, after the user's yes: looks again right now, so what ends is what runs under it at this moment,
+    /// The stop button, after the user's yes: looks again right now, so what ends is what runs under it at this moment,
     /// not what the last look saw.
     func stopCommands(of s: LiveSession) -> (stopped: Int, gone: Int) {
         let ss = AppModel.shared.sessions.map { (id: $0.id, pid: $0.isCodex ? Int32(0) : $0.pid) }
@@ -379,8 +379,8 @@ extension ProcWatch.Use {
 
 /// 「12%」 for cores as Activity Monitor writes them (one core = 100%).
 func coresText(_ c: Double) -> String { "\(Int((c * 100).rounded()))%" }
-/// 「1.2 GB」, 「340 MB」, with the decimal mark of the page's language (「1,2 GB」 in French) like every other number;
-/// in Chinese the Mac's own, as `num` does.
+/// A byte count in the unit that fits its size, with the decimal mark of the page's language like every other number;
+/// in Chinese the Mac's own.
 func bytesText(_ b: UInt64) -> String {
     Int64(clamping: b).formatted(.byteCount(style: .memory).locale(Lang.shared.locale))
 }

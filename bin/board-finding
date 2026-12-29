@@ -1,16 +1,16 @@
 #!/usr/bin/env python3
-"""board-finding: problems an AI found in a project, recorded for the project board (WayLook).
+"""board-finding: problems an AI found in a project, recorded for WayLook.
 
 A security check or an audit ends in a list of problems. Written only in a chat they are lost; written here the
-user sees them on the project's 「诊断」 panel until they are fixed. Stored in <data folder>/findings/<project>.json,
+user sees them on the project's diagnostics panel until they are fixed. Stored in <data folder>/findings/<project>.json,
 outside every project repo, so it never creates a commit. The data folder is the one the app uses.
 
 Kinds: 漏洞 (vulnerability), bug, 慢 (slow, with a measured time) and 标准 (a gap against a standard the project is
-checked against, with the standard and the clause it falls short of; the panel counts these as 「离标准还差」).
+checked against, with the standard and the clause it falls short of; the panel counts these as gaps to the standard).
 
 Usage
   board-finding add --kind 漏洞|bug|慢|标准 --severity 高|中|低 --title "一句话" [--where 文件:行] [--detail "怎么复现、影响"]
-                    [--source "安全检查"] [--measured "首页接口 2.4 秒"] [--standard "哪份标准 · 哪一条"] [--repo 项目名]
+                    [--source "安全检查"] [--measured "实测耗时"] [--standard "哪份标准 · 哪一条"] [--repo 项目名]
   board-finding add < findings.json       several at once: a JSON list of objects with the same field names
   board-finding fixed <id> --how "怎么修的、怎么验证的"      mark as fixed
   board-finding drop  <id> --why "为什么不算问题"           not a problem after all
@@ -34,17 +34,12 @@ import sys
 HOME = os.path.expanduser("~")
 
 
-def defaults_read(domain: str, key: str) -> str:
-    try:
-        return subprocess.run(["defaults", "read", domain, key], capture_output=True, text=True, timeout=5).stdout.strip()
-    except (OSError, subprocess.SubprocessError):
-        return ""
-
-
 def data_dir() -> str:
-    """The board's data folder, the same one the app uses: the one set in the app's Settings (defaults domain
-    io.wayjet.waylook), else the default."""
-    d = defaults_read("io.wayjet.waylook", "dataFolder")
+    """The board's data folder, the same one the app uses: the one set in the app's Settings, else the default."""
+    try:
+        d = subprocess.run(["defaults", "read", "io.wayjet.waylook", "dataFolder"], capture_output=True, text=True, timeout=5).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        d = ""
     return os.path.expanduser(d) if d else os.path.join(HOME, "Library", "Application Support", "WayLook")
 
 

@@ -1,6 +1,6 @@
 import Foundation
 
-// The sentences the board's helper scripts write in Chinese, in English on English pages.
+// The sentences the board's helper scripts write in Chinese, in the page's language elsewhere.
 //
 // The structure scanner (arch_scan.mjs) says why a file sits in its layer and how a service is reached; the plan
 // calculator (plan/version/versions-lib.mjs, run through contract-status.mjs) gives the reasons on the plan page; the
@@ -9,14 +9,14 @@ import Foundation
 //
 // Each line of `lines` is one sentence or word as a script writes it, {} where the script fills something in. Its
 // word-list key is the line with each {} written %@ (and % as %%), like every other sentence on the pages. A text is
-// that sentence when it is exactly the line with something in each {}. What filled a {} goes into English the same way
+// that sentence when it is exactly the line with something in each {}. What filled a {} goes into the page's language the same way
 // when it is one of these sentences or words, or several of them joined with `、` `和` (and) `·` `；` or `。`; otherwise it stays as it
 // came (an item's number, a date, a file name, the title you gave an item: your own words are not translated).
-// Two {} side by side cannot be told apart, so what fills them lands in the last one; the English keeps them side by side.
+// Two {} side by side cannot be told apart, so what fills them lands in the last one; the translation keeps them side by side.
 // A text that matches nothing shows as it came, so a sentence a script adds later shows in Chinese until it is listed
-// here, with its English in the word list. In Chinese nothing is looked up.
+// here, with its translations in the word list. In Chinese nothing is looked up.
 enum ToolWords {
-    // not UI text: the scripts' own sentences, matched against what they write; each one's English is in the word list
+    // not UI text: the scripts' own sentences, matched against what they write; each one's translations are in the word list
     static let lines = """
     .sql 数据库文件
     Compose 界面
@@ -232,8 +232,8 @@ enum ToolWords {
     }
 
     /// A script's sentence or word in the page's language (its translation, else the English); nil when it is none of
-    /// them. `inside`: it fills a {} of another sentence, where a word written like a heading ("Draft") is written small
-    /// ("draft").
+    /// them. `inside`: it fills a {} of another sentence, where a word that starts with a capital followed by a small
+    /// letter has its first letter made small.
     static func english(_ s: String, inside: Bool) -> String? {
         if !hasChinese(s) { return s }
         if let key = table.exact[s], let e = WordList.shown(key, in: Lang.shared.code) {

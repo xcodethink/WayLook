@@ -1,6 +1,6 @@
 import Foundation
 
-/// Two conversations writing files in the same working folder within the same few minutes. They share one git index
+/// Two conversations writing files in the same working folder, both within the last `window`. They share one git index
 /// there, so a commit can take the other's changes along, and two edits of one file can overwrite each other.
 /// Separate worktrees of one repository are separate folders: they share no files on disk.
 struct Clash: Hashable {

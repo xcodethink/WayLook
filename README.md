@@ -185,7 +185,7 @@ To read your projects and open the right windows, WayLook runs these programs on
 
 ## Get started
 
-**There is no installer yet. Watch the video first, or build it yourself if you're comfortable in Terminal**
+**There is no installer yet. Watch the video first, then build it yourself or have Claude Code or Codex build it for you**
 
 **See how it works.** The [intro video](https://waylook-media.wayjet.io/intro-en-h264.22c7bedf.mp4) is only 1 minute 31 seconds long. The [website](https://waylook.wayjet.io/en/) also has animations and an interactive demo.
 
@@ -199,6 +199,14 @@ cd WayLook
 ./build-app.sh
 open build/*.app
 ```
+
+**Or have your AI build it.** You don't have to type the commands yourself. Paste this into Claude Code or Codex, and it will download WayLook, build it, and open it. It may ask you to allow each step first:
+
+```text
+Download https://github.com/xcodethink/WayLook and build it with the four commands under "Build it yourself" in its README. Then open the app and tell me which folder you put it in.
+```
+
+Either way, you need Xcode 26 or later on your Mac (free on the Mac App Store). Open it once after installing it, so it can finish setting up. If the build still stops with errors, run `xcode-select -p`. If the path it prints is not inside the Xcode you installed (for example, it ends in `CommandLineTools`), build with that Xcode: in the WayLook folder, run `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer ./build-app.sh`, with your Xcode's location in place of `/Applications/Xcode.app` if it is elsewhere.
 
 The built app carries the scripts it runs, so you can move it to Applications. It doesn't update itself: for a newer version, pull and build again.
 

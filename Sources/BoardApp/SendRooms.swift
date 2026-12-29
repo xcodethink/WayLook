@@ -3,20 +3,20 @@ import Darwin
 
 // MARK: - Which VS Code a project's new conversation opens in
 //
-// A list of every VS Code with an AI conversation open, ordered by where the user spoke last, changes from one minute
-// to the next for someone who talks to several AIs in several VS Codes, and a short list can cut off the right one.
+// A list of every VS Code with an AI conversation open, ordered by where the user spoke last, changes whenever the
+// user speaks in another VS Code, and a short list can cut off the right one.
 //
 // So one line is offered, for the VS Code this project belongs to, with the reason written under it:
 //  1. where the project's window, or a conversation of it, is open now;
 //  2. the one the user chose for this project the last time they sent something;
 //  3. where the project's window was in use last. VS Code keeps this itself: <data>/User/workspaceStorage/<id>/ holds
 //     workspace.json with the folder, and the files next to it change when that window opens, closes or saves its
-//     state. A project is usually opened in one environment, or in several with days between the newest and the
-//     next; two within minutes of each other cannot be told apart this way;
+//     state. This tells them apart when a project is opened in one environment, or in several only when their file
+//     times are far apart;
 //  4. only one VS Code is running.
 // None of these: nothing is chosen for the user. Every running VS Code is listed, the user picks once, and that is
 // remembered (2). Where the user spoke last (SendPick.rooms) only breaks ties and orders the rest. The other places
-// stay one click away, folded under 「Somewhere else」.
+// stay one click away, under the other-places fold.
 //
 // Only a VS Code that is running is offered. How one that is not running would have to be started (which account,
 // which settings) is not something the board knows.
@@ -24,7 +24,7 @@ import Darwin
 enum SendRooms {
     /// One running VS Code, and what is known about one project there.
     struct Room: Equatable {
-        let env: String?            // 「Environment work」; nil: the default data folder
+        let env: String?            // the environment's name as shown; nil: the default data folder
         let dir: String?            // --user-data-dir; nil: the default
         let open: Bool              // the project's window is open there now
         let talks: Bool             // a conversation of this project runs there now
@@ -86,7 +86,8 @@ enum SendRooms {
             guard let path = HostProbe.exePath(pid), path.split(separator: "/").filter({ $0.hasSuffix(".app") }).count == 1,
                   let app = HostProbe.appName(path), HostProbe.display(app) == "VS Code" else { continue }
             let argv = HostProbe.args(pid)
-            // The `code` command is the same program run as a script (…/cli.js): it is gone in a second and is not a VS Code.
+            // The `code` command is the same program run as a script (…/cli.js): it exits after handing over and is
+            // not a VS Code.
             if argv.contains(where: { $0.hasSuffix("/cli.js") }) { continue }
             let (env, dir) = HostProbe.environment(argv)
             if seen.insert(CodeWindows.dataFolder(dir)).inserted { out.append((env, dir)) }

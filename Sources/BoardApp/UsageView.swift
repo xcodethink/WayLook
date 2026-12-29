@@ -3,8 +3,8 @@ import Charts
 
 // MARK: - Allowance page. Numbers come from UsageStore; see Usage.swift for how they are counted.
 
-/// Axis ticks: `40 亿`, `2.5 亿`, `800 万` — no trailing zeros.
-/// In English: 4B, 2.5B, 8M, 800K. Chinese counts in `万` (ten thousand) and `亿` (hundred million), English in thousands, so the steps differ.
+/// Axis ticks, with no trailing zeros. Chinese pages count in `万` (ten thousand) and `亿` (hundred million), the others in
+/// K, M and B, so the steps differ.
 func axisTok(_ n: Int) -> String {
     let d = Double(n)
     let trim = { (x: Double) in String(format: "%.2f", x).replacingOccurrences(of: #"\.?0+$"#, with: "", options: .regularExpression) }
@@ -14,7 +14,7 @@ func axisTok(_ n: Int) -> String {
         if n >= 1_000 { return trim(d / 1e3) + "K" }
         return "\(n)"
     }
-    if n >= 100_000_000 { return trim(d / 1e8) + " 亿" }  // not UI text: number units for Chinese pages; English pages use the B, M, K above
+    if n >= 100_000_000 { return trim(d / 1e8) + " 亿" }  // not UI text: number units for Chinese pages; other pages use the B, M, K above
     if n >= 10_000 { return trim(d / 1e4) + " 万" }  // not UI text: same as above
     return "\(n)"
 }
@@ -28,7 +28,7 @@ func tokText(_ n: Int) -> String {
         if n >= 10_000 { return String(format: "%.0fK", d / 1e3) }
         return "\(n)"
     }
-    if n >= 100_000_000 { return String(format: "%.2f 亿", d / 1e8) }  // not UI text: number units for Chinese pages; English pages use the B, M, K above
+    if n >= 100_000_000 { return String(format: "%.2f 亿", d / 1e8) }  // not UI text: number units for Chinese pages; other pages use the B, M, K above
     if n >= 1_000_000 { return String(format: "%.0f 万", d / 1e4) }  // not UI text: same as above
     if n >= 10_000 { return String(format: "%.1f 万", d / 1e4) }  // not UI text: same as above
     return "\(n)"
@@ -61,7 +61,7 @@ enum UsageRange: String, CaseIterable, Identifiable {
         var c = Calendar(identifier: .gregorian); c.firstWeekday = 2; c.timeZone = .current; return c
     }
 
-    /// The calendar days of this range. `first`: the earliest day any record has, for 「All」.
+    /// The calendar days of this range. `first`: the earliest day any record has, for `.all`.
     func days(_ now: Date, first: Date?) -> [Date] {
         let cal = Self.cal
         let today = cal.startOfDay(for: now)
@@ -93,8 +93,8 @@ enum UsageLook: String, CaseIterable, Identifiable {
     var title: String { self == .detail ? L("用量") : L("趋势") }
 }
 
-/// What each day's bar in 「每天用在哪」 is split by: the kind of work, the account, or where each conversation was opened
-/// (UsageSources.swift). Kept between launches.
+/// What each day's bar in the daily-use chart is split by: the kind of work, the account, or where each conversation was
+/// opened (UsageSources.swift). Kept between launches.
 enum DaySplit: String, CaseIterable, Identifiable {
     case kind, account, source
     var id: String { rawValue }
@@ -301,7 +301,7 @@ struct UsageTrend {
         }
         t.last7 = (1...7).reduce(0) { $0 + total(day(-$1)) }
         t.prev7 = (8...14).reduce(0) { $0 + total(day(-$1)) }
-        // Two full weeks of records are needed before 「rising」 or 「falling」 means anything.
+        // Two full weeks of records are needed before `way` can be up or down.
         t.twoWeeks = first.map { $0 <= day(-14) } ?? false
         if t.twoWeeks, t.prev7 > 0 {
             let c = Double(t.last7) / Double(t.prev7) - 1
@@ -323,10 +323,10 @@ struct UsageTrend {
 
 struct UsageDay: Identifiable {
     let key: String          // YYYY-MM-DD
-    let label: String        // weekday M/D
+    let label: String        // weekday and day, in the page's language
     let isToday: Bool
     let isFuture: Bool
-    let longLabel: String       // weekday M/D on one line (`周一 3/4` / `Mon 3/4`)
+    let longLabel: String       // weekday and day on one line, in the page's language
     /// Claude's use that day, split by the kind of work.
     var use = DayUse()
     /// Codex's use that day: not split by kind.
@@ -341,7 +341,7 @@ struct UsageDay: Identifiable {
     var id: String { key }
 }
 
-/// One coloured part of every day's bar in 「每天用在哪」: a kind of work, an account, or a source.
+/// One coloured part of every day's bar in the daily-use chart: a kind of work, an account, or a source.
 struct DayPart: Identifiable {
     let id: String
     let title: String
@@ -395,8 +395,8 @@ struct DayPart: Identifiable {
         let ranked = sum.keys.sorted { sum[$0]! != sum[$1]! ? sum[$0]! > sum[$1]! : $0 < $1 }
         let claude = ranked.filter { $0 != unknown && $0 != FlowGraph.codex }
         return (claude + ranked.filter { $0 == unknown } + ranked.filter { $0 == FlowGraph.codex }).map { k in
-            let a: String? = k == unknown ? nil : k, t = FlowGraph.tint(a)
-            return DayPart(id: k, title: FlowGraph.accountTitle(a), color: Color(nsColor: NSColor(hex: t)),
+            let a: String? = k == unknown ? nil : k
+            return DayPart(id: k, title: FlowGraph.accountTitle(a), color: Color(nsColor: NSColor(hex: FlowGraph.tint(a))),
                            hint: a == nil ? L("看板在会话开着时记下它是哪个账号，只留最近记下的 4000 个；看板没见它开着过的会话（比如看板装上以前就结束的），或者已经被挤出这 4000 个的，对不上账号。") : nil, kind: nil)
         }
     }
@@ -409,7 +409,7 @@ struct UsageView: View {
 
     var body: some View {
         let store = UsageStore.shared
-        ScrollView { page(store).frame(maxWidth: .infinity, alignment: .leading) }
+        UsageScroll { page(store) }
             .background(alignment: .top) { EdgeLight() }
             .background(Color.canvas)
             .navigationTitle(L("额度"))
@@ -417,24 +417,26 @@ struct UsageView: View {
     }
 
     private func page(_ store: UsageStore) -> some View {
-        VStack(alignment: .leading, spacing: 30) {
+        VStack(alignment: .leading, spacing: UsageBoard.gap) {
             if let s = store.snap { content(s) } else { loading(store) }
         }
         .padding(T.pad)
     }
 
-    /// Usage / Trend on the left, the range on the right; on two lines when one is too narrow (eight ranges in English).
-    /// On the page rather than in the toolbar: a toolbar that runs out of room hides its items behind a » button.
+    /// Usage / Trend on the left, the range on the right; on two lines when one is too narrow, and the
+    /// ranges in a menu when even a line of their own is. On the page rather than in the toolbar: a toolbar that runs out
+    /// of room hides its items behind a » button.
     private var header: some View {
         @Bindable var store = UsageStore.shared
         let look = Picker(L("查看方式"), selection: $store.look) { ForEach(UsageLook.allCases) { Text($0.title).tag($0) } }
             .pickerStyle(.segmented).labelsHidden().fixedSize()
-        let ranges = Picker(L("范围"), selection: $store.range) { ForEach(UsageRange.allCases) { Text($0.title).tag($0) } }
-            .pickerStyle(.segmented).labelsHidden().fixedSize()
+        let pick = Picker(L("范围"), selection: $store.range) { ForEach(UsageRange.allCases) { Text($0.title).tag($0) } }.labelsHidden()
+        let ranges = pick.pickerStyle(.segmented).fixedSize(), menu = pick.pickerStyle(.menu).fixedSize()
         let detail = store.look == .detail
         return ViewThatFits(in: .horizontal) {
             HStack(spacing: 16) { look; Spacer(minLength: 16); if detail { ranges } }
             VStack(alignment: .leading, spacing: 10) { look; if detail { ranges } }
+            HStack(spacing: 16) { look; Spacer(minLength: 16); if detail { menu } }
         }
     }
 
@@ -469,43 +471,25 @@ struct UsageView: View {
         CodexCounting()
         if UsageStore.shared.look == .trend {
             let t = UsageTrend.make(s, now: m.today, codex: codex)
-            beside(trendDays(t, at: s.at))
+            UsageBoard {
+                trendDays(t, at: s.at).layoutValue(key: UsageBoard.Slot.self, value: .days)
+                if UsageQuotaPanel.shows { UsageQuotaPanel().layoutValue(key: UsageBoard.Slot.self, value: .quota) }
+            }
             trendWeeks(t)
         } else {
             let sl = UsageSlice.make(s, range: range, now: m.today, codex: codex)
-            // The quota panel stands beside the total and the 「Now」 card, which together run about its height; the day
-            // chart below takes the page's whole width, so nothing is left empty under the panel.
-            beside(VStack(alignment: .leading, spacing: 30) {
-                hero(sl, at: s.at)
-                UsageNowCard()
-            })
+            UsageBoard {
+                hero(sl, at: s.at).layoutValue(key: UsageBoard.Slot.self, value: .total)
+                UsageNowCard().layoutValue(key: UsageBoard.Slot.self, value: .now)
+                if sl.count > 0 { UsageFlowCard(rows: sl.sessions, range: range, codex: sl.codex).layoutValue(key: UsageBoard.Slot.self, value: .map) }
+                if UsageQuotaPanel.shows { UsageQuotaPanel().layoutValue(key: UsageBoard.Slot.self, value: .quota) }
+            }
             dayChart(sl.days, all: sl.all)
-            if sl.count > 0 { UsageFlowCard(rows: sl.sessions, range: range, codex: sl.codex) }
             projectTable(sl.projects, total: sl.total)
             modelTable(sl.models, total: sl.total)
             sessionTable(sl)
         }
         method(s, codex: codex)
-    }
-
-    /// The quota panel to the right of the page's first block; above it when the page is too narrow for both (the
-    /// details column open in the smallest window). The first block's ideal width is fixed, so the choice does not
-    /// depend on how long its text runs.
-    @ViewBuilder private func beside(_ main: some View) -> some View {
-        if UsageQuotaPanel.shows {
-            ViewThatFits(in: .horizontal) {
-                HStack(alignment: .top, spacing: 18) {
-                    main.frame(minWidth: UsageQuotaPanel.mainMin, idealWidth: UsageQuotaPanel.mainMin, maxWidth: .infinity, alignment: .topLeading)
-                    UsageQuotaPanel().frame(width: UsageQuotaPanel.width)
-                }
-                VStack(alignment: .leading, spacing: 30) {
-                    UsageQuotaPanel().frame(maxWidth: 560, alignment: .leading)
-                    main
-                }
-            }
-        } else {
-            main
-        }
     }
 
     /// The total: a big thin number with three small ones beside it (below it when there is no room), one bar split by
@@ -533,10 +517,12 @@ struct UsageView: View {
                 Spacer(minLength: 8)
                 UsageCheckedAt(at: at)
             }
+            .frame(minHeight: UsageBoard.head)
             ViewThatFits(in: .horizontal) {
                 HStack(alignment: .bottom, spacing: 16) { total; Spacer(minLength: 16); UsageStats(sl: sl).padding(.bottom, 6) }
                 VStack(alignment: .leading, spacing: 12) { total; UsageStats(sl: sl) }
             }
+            Spacer(minLength: 0)
             SplitBar(parts: parts.enumerated().map { SplitPart(id: $0.offset, value: Double($0.element.1), tint: $0.element.3) })
             FlowRow(spacing: 18) {
                 ForEach(Array(parts.enumerated()), id: \.offset) { _, p in
@@ -550,8 +536,8 @@ struct UsageView: View {
                 }
             }
         }
-        .padding(22)
-        .frame(maxWidth: .infinity, alignment: .topLeading)
+        .padding(UsageBoard.inset)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .glassCard()
     }
 
@@ -594,32 +580,40 @@ struct UsageView: View {
     /// numbers keep their widths; the room left over goes to the name (up to nameMax) and the bar, so on a wide window
     /// the bars grow into a bar chart instead of an empty gap opening after the names.
     static var projectCols: [(min: CGFloat, max: CGFloat)] {
-        let nW: CGFloat = Lang.shared.isChinese ? 40 : 88   // 「Conversations」 does not fit in 40 and breaks in two
+        let nW: CGFloat = Lang.shared.isChinese ? 40 : 88   // the heading in the other languages is longer than the Chinese one
         return [(160, nameMax), (90, 90), (60, 60), (80, 80), (200, .infinity), (nW, nW)]
     }
 
     /// Name, use, share, the bar, written, newly read, cache reused; laid out like the project table.
     static let modelCols: [(min: CGFloat, max: CGFloat)] = [(160, nameMax), (90, 90), (60, 60), (100, .infinity), (90, 90), (90, 90), (100, 100)]
 
-    /// The widest a conversation's name gets: most names fit in it, and past it the bar takes the room.
+    /// The widest a conversation's name gets; past it the bar takes the room.
     static let sessionNameMax: CGFloat = 480
 
     /// Conversation, project, use, the bar, written, subtasks, last active; laid out like the two tables above.
     static var sessionCols: [(min: CGFloat, max: CGFloat)] {
-        let subW: CGFloat = Lang.shared.isChinese ? 50 : 60   // 「Subtasks」 does not fit in 50 and breaks in two
+        let subW: CGFloat = Lang.shared.isChinese ? 50 : 60   // the heading in the other languages is longer than the Chinese one
         return [(220, sessionNameMax), (150, 150), (80, 80), (40, .infinity), (70, 70), (subW, subW), (80, 80)]
+    }
+
+    /// The narrowest the page may be: the widest of the three tables at its least, with each row's own padding (10), the
+    /// card's and the page's.
+    static var least: CGFloat {
+        max(SpreadRow(cols: projectCols).least, SpreadRow(cols: modelCols).least, SpreadRow(cols: sessionCols).least)
+            + 2 * (10 + UsageBoard.inset + T.pad)
     }
 
     /// What the tokens were (written, newly read, cache reused): the total's bar, each model's and each conversation's.
     static let partTints: [UInt32] = [0xf7a35c, 0x6ea8ff, 0x4fd1c5]
 
-    /// `total`: the page's total, Claude's and Codex's. 「Spent on the product」 is Claude's part alone: Codex's records do
-    /// not say what kind of files it changed.
+    /// `total`: the page's total, Claude's and Codex's. The product share is Claude's part alone: Codex's records do not
+    /// say what kind of files it changed.
     private func projectTable(_ rows: [(name: String, use: DayUse, codex: Tok, n: Int)], total: Int) -> some View {
         let cols = Self.projectCols
         let top = Double(max(1, rows.map { $0.use.total + $0.codex.total }.max() ?? 1))
         return VStack(alignment: .leading, spacing: 10) {
             Text(L("按项目")).font(T.section)
+                .help(L("归到哪个项目：任务卡写的项目（要是仓库名）> 会话开在哪个仓库 > 改得最多的仓库 > 任务卡写的名字 > 未归属。不在任何仓库里的文件夹，按它在项目文件夹（设置里选的）下的第一层文件夹算。"))
             VStack(spacing: 0) {
                 SpreadRow(cols: cols) {
                     Text(L("项目")).frame(maxWidth: .infinity, alignment: .leading)
@@ -651,7 +645,7 @@ struct UsageView: View {
                 if rows.isEmpty { Text(L("这段时间没有用量")).font(T.small).foregroundStyle(Color.faint).padding(10) }
             }
         }
-        .padding(20).glassCard()
+        .padding(UsageBoard.inset).glassCard()
     }
 
     // MARK: models
@@ -694,7 +688,7 @@ struct UsageView: View {
                 if rows.isEmpty { Text(L("这段时间没有用量")).font(T.small).foregroundStyle(Color.faint).padding(10) }
             }
         }
-        .padding(20).glassCard()
+        .padding(UsageBoard.inset).glassCard()
     }
 
     // MARK: sessions
@@ -719,7 +713,7 @@ struct UsageView: View {
                         tok: u.tok, subtasks: s.subagents, last: s.last)
         }
         let codex = sl.codex.map { s, u in
-            SessionLine(id: s.id, title: s.title, project: s.project, rule: "Codex · " + s.ruleText, ruleHelp: "",  // not UI text: a product name, the same in both languages
+            SessionLine(id: s.id, title: s.title, project: s.project, rule: "Codex · " + s.ruleText, ruleHelp: "",  // not UI text: a product name, the same in every language
                         tok: u.t, subtasks: s.children, last: s.last)
         }
         let sorted = (claude + codex).sorted { $0.tok.total != $1.tok.total ? $0.tok.total > $1.tok.total : $0.id < $1.id }
@@ -739,7 +733,7 @@ struct UsageView: View {
                     .buttonStyle(.link).font(T.small)
                 }
             }
-            // Lazy: 「Show all」 can list every conversation on the machine; only the rows in view are drawn.
+            // Lazy: showing every row can list every conversation on the machine; only the rows in view are drawn.
             LazyVStack(spacing: 0) {
                 SpreadRow(cols: cols) {
                     Text(L("会话")).frame(maxWidth: .infinity, alignment: .leading)
@@ -781,7 +775,7 @@ struct UsageView: View {
                 }
             }
         }
-        .padding(20).glassCard()
+        .padding(UsageBoard.inset).glassCard()
     }
 
     // MARK: trend
@@ -794,6 +788,7 @@ struct UsageView: View {
                 Spacer()
                 UsageCheckedAt(at: at)
             }
+            .frame(height: UsageBoard.head)
             HStack(spacing: 14) {
                 HStack(spacing: 5) { RoundedRectangle(cornerRadius: 2).fill(UsageCat.code.color.opacity(0.45)).frame(width: 10, height: 10); Text(L("每天")).font(T.small) }
                 HStack(spacing: 5) { Capsule().fill(UsageCat.code.color).frame(width: 14, height: 3); Text(L("7 天平均")).font(T.small) }
@@ -821,8 +816,8 @@ struct UsageView: View {
             .chartXSelection(value: $trendHover)
             .chartXAxis {
                 // Every 7th day counted back from the newest, so the newest is always named; it is written leftward
-                // from its bar, or the chart's edge cuts it (「3/…」). The dates the way the page's language writes them
-                // (「7/3」 in Spanish), as in the sentence under the chart.
+                // from its bar, or the chart's edge cuts it. The dates the way the page's language writes
+                // them, as in the sentence under the chart.
                 let ticks = Swift.stride(from: t.days.count - 1, through: 0, by: -7).map { t.days[$0].date }
                 AxisMarks(values: ticks) { v in
                     AxisGridLine().foregroundStyle(.quaternary)
@@ -840,10 +835,12 @@ struct UsageView: View {
                     AxisValueLabel { if let n = v.as(Int.self) { Text(axisTok(n)).font(.system(size: 10)).foregroundStyle(Color.faint) } }
                 }
             }
-            .frame(height: 230)
+            .frame(minHeight: 230, idealHeight: 230, maxHeight: .infinity)
             Text(trendSummary(t)).font(T.small).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
-        .padding(20).glassCard()
+        .padding(UsageBoard.inset)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .glassCard()
     }
 
     private func trendSummary(_ t: UsageTrend) -> String {
@@ -883,7 +880,7 @@ struct UsageView: View {
             Text(L("每根柱子是从那个周一起的一周；本周还没过完，颜色浅一些。")).font(T.meta).foregroundStyle(Color.faint)
                 .fixedSize(horizontal: false, vertical: true)
         }
-        .padding(20).glassCard()
+        .padding(UsageBoard.inset).glassCard()
     }
 
     // MARK: method
@@ -892,17 +889,12 @@ struct UsageView: View {
         VStack(alignment: .leading, spacing: 6) {
             Text(L("怎么算的")).font(T.label).foregroundStyle(.secondary)
             Group {
-                Text(L("只读本机的会话记录（~/.claude/projects），不读任何账号凭证。现在读了 \(s.files) 份记录，共 \(String(format: "%.1f", Double(s.bytes) / 1e9)) GB；子任务的用量算进它所属的会话。"))
-                Text(L("同一条回复会分几行写进记录，前面几行的数字是写到一半时的，所以每条回复只算一次、取最大的数；续接或分叉的会话会把以前的回复复制一份，全机也只算一次。"))
-                Text(L("用在哪：一段对话的用量算给它之后第一次改到的文件类别；改完最后一个文件之后的算「没改文件」。用命令生成的文件看不到，只认编辑工具写的。"))
-                Text(L("归到哪个项目：任务卡写的项目（要是仓库名）> 会话开在哪个仓库 > 改得最多的仓库 > 任务卡写的名字 > 未归属。不在任何仓库里的文件夹，按它在项目文件夹（设置里选的）下的第一层文件夹算。"))
-                Text(L("按模型：每条回复的记录里写着是哪个模型回的；没写的算「没写模型」。按项目、按模型、按会话分开加起来，都等于上面的总数。"))
-                Text(L("「全部」从本机还留着的最早一条记录算起；趋势里的涨落比的是到昨天为止的 7 天和再之前的 7 天，今天还没过完，不算进去。"))
-                Text(L("按来源：Claude Code 在每份记录里写着会话是从哪里开的（VS Code、桌面版、程序自动跑），看板只看每份记录开头 1 MB 里的第一处，记下会话编号和来源，之后不再为了找来源去读它（记录还不到 1 MB、里面也还没写的，等它变长了或看板重启以后会再看）；Codex 看它记录的第一行。Grok 应用只有本周额度，Claude 桌面版的聊天和 Cowork 不在 Claude Code 的会话记录里，都没算进来。"))
+                Text(L("只读本机的会话记录，不读任何账号凭证。现在读了 \(s.files + (c?.files ?? 0)) 份，共 \(String(format: "%.1f", Double(s.bytes + (c?.bytes ?? 0)) / 1e9)) GB。"))
+                Text(L("同一条回复只算一次，续接或分叉出来的副本不重复算。"))
+                    .help(c == nil ? "" : L("Codex 每条回复记一次用量，同一条只算一次；老版本 Codex 只记累计合计，就按合计涨了多少算，分出去的会话开头重放的那段不算。按合计算的这部分，跟逐条记的比会差一点，补不回来。"))
+                Text(L("会话记录删掉以后，已经算过的用量还留着。"))
+                Text(L("没算进来的：Grok 应用只有本周额度，在额度卡里；Claude 桌面版的聊天和 Cowork 不在 Claude Code 的会话记录里。"))
                 if let c {
-                    Text(L("Codex：只读本机的会话记录（~/.codex 下的 sessions 和 archived_sessions，压缩过的也读）和线程名单，不读登录文件。现在读了 \(c.files) 份记录，共 \(String(format: "%.1f", Double(c.bytes) / 1e9)) GB（压缩的按压缩后的大小）；从一个会话分出去的会话算进原来那个。"))
-                    Text(L("Codex 每条回复记一次用量，同一条只算一次；老版本 Codex 只记累计合计，就按合计涨了多少算，分出去的会话开头重放的那段不算。按合计算的这部分，跟逐条记的比会差一点，补不回来。"))
-                    Text(L("Codex 的记录里不写改了哪类文件，所以不分进「用在哪」五类，按类别看时单独一段；「花在产品上」只算 Claude 的部分。归到哪个项目看会话开在哪个仓库。"))
                     if c.unreadable > 0 { Text(L("有 \(c.unreadable) 份 Codex 记录读不出来，没算进去。")) }
                 } else {
                     Text(L("Codex 的用量没算在这里。"))
@@ -915,8 +907,8 @@ struct UsageView: View {
 
 // MARK: - pieces
 
-/// 「As of 15:32」: when the records were last looked at. Its own view, so a look that read nothing new changes these
-/// words and not the page around them.
+/// When the records were last looked at. Its own view, so a look that read nothing new changes these words and not the
+/// page around them.
 struct UsageCheckedAt: View {
     /// When the numbers on the page were worked out.
     let at: Date
@@ -927,8 +919,8 @@ struct UsageCheckedAt: View {
     }
 }
 
-/// 「Counting Codex's history, 120 / 2,000」 while the first count of Codex's records runs. Its own view: each step
-/// redraws this line, not the page.
+/// How far the first count of Codex's records has come, while it runs. Its own view: each step redraws this line, not
+/// the page.
 struct CodexCounting: View {
     var body: some View {
         if let p = UsageStore.shared.codexProgress {
@@ -948,28 +940,31 @@ struct CodexCounting: View {
 struct ClaudeQuotaCard: View {
     var body: some View {
         let store = UsageStore.shared
-        if !store.claude.isEmpty {
-            VStack(alignment: .leading, spacing: 0) {
-                QuotaHead(title: L("Claude 额度"),
-                          help: L("读的是 Claude Code 打开 /usage 时自己存下的数，或状态栏随每次回复送来的数，哪个新用哪个；不读账号凭证"))
-                ForEach(Array(store.claude.enumerated()), id: \.offset) { i, q in
-                    // Pointing at an account lights its chain in the account → project → conversation map, and the other way round.
-                    let id = "a:" + q.account, lit = FlowFocus.shared.lit
-                    UsageStat(line: QuotaLook.claude(q, resets: i < store.claudeResets.count ? store.claudeResets[i] : .init(),
-                                                     pace: i < store.claudePace.count ? store.claudePace[i] : nil))   // the pace sentence
-                        .opacity(lit.map { $0.nodes.contains(id) ? 1 : 0.35 } ?? 1)
-                        .hovering { FlowFocus.shared.point(id, $0) }
-                }
-                // Off until turned on; turning it on asks macOS for permission, as the menu bar switch does.
-                VStack(alignment: .leading, spacing: 4) {
-                    Toggle(L("本周用到 80% 和 95% 时发系统通知"), isOn: Binding(get: { store.claudeNotify }, set: { store.setClaudeNotify($0) }))
-                        .toggleStyle(.checkbox).font(T.meta).roomy()
-                    if store.claudeNotify && AppModel.shared.notifyDenied {
-                        Button(L("系统没有允许看板发通知，现在发不出来。去系统设置里打开…")) { Notify.openSystemSettings() }
-                            .buttonStyle(.link).font(T.meta)
-                    }
-                }
-                .padding(.top, 8)
+        ForEach(Array(store.claude.enumerated()), id: \.offset) { i, q in
+            // Pointing at an account lights its chain in the account → project → conversation map, and the other way round.
+            let id = "a:" + q.account, lit = FlowFocus.shared.lit
+            if i > 0 { QuotaGap() }
+            UsageStat(line: QuotaLook.claude(q, resets: i < store.claudeResets.count ? store.claudeResets[i] : .init(),
+                                             pace: i < store.claudePace.count ? store.claudePace[i] : nil))   // the pace sentence
+                .opacity(lit.map { $0.nodes.contains(id) ? 1 : 0.35 } ?? 1)
+                .hovering { FlowFocus.shared.point(id, $0) }
+        }
+    }
+}
+
+/// The notice about Claude's week. Off until turned on; turning it on asks macOS for permission, as the menu bar
+/// switch does.
+struct ClaudeQuotaNotify: View {
+    var body: some View {
+        let store = UsageStore.shared
+        VStack(alignment: .leading, spacing: 4) {
+            Toggle(isOn: Binding(get: { store.claudeNotify }, set: { store.setClaudeNotify($0) })) {
+                Text(verbatim: "Claude · " + L("本周用到 80% 和 95% 时发系统通知"))
+            }
+            .toggleStyle(.checkbox).font(T.meta).roomy()
+            if store.claudeNotify && AppModel.shared.notifyDenied {
+                Button(L("系统没有允许看板发通知，现在发不出来。去系统设置里打开…")) { Notify.openSystemSettings() }
+                    .buttonStyle(.link).font(T.meta)
             }
         }
     }
@@ -984,14 +979,12 @@ struct CodexQuotaCard: View {
         if let q = store.codex {
             // Pointing at it lights Codex's chain in the account → project → conversation map, as an account's row does.
             let id = "a:" + FlowGraph.codex, lit = FlowFocus.shared.lit
-            VStack(alignment: .leading, spacing: 0) {
-                QuotaHead(title: L("Codex 额度"), help: L("读的是 Codex 每次回复时记进对话记录的额度；余额和套餐不显示"))
-                ForEach(Array(QuotaLook.codex(q, reset: store.codexReset, name: store.codexName).enumerated()), id: \.offset) { _, line in
-                    UsageStat(line: line)
-                }
+            ForEach(Array(QuotaLook.codex(q, reset: store.codexReset, name: store.codexName).enumerated()), id: \.offset) { i, line in
+                if i > 0 || !store.claude.isEmpty { QuotaGap() }
+                UsageStat(line: line)
+                    .opacity(lit.map { $0.nodes.contains(id) ? 1 : 0.35 } ?? 1)
+                    .hovering { FlowFocus.shared.point(id, $0) }
             }
-            .opacity(lit.map { $0.nodes.contains(id) ? 1 : 0.35 } ?? 1)
-            .hovering { FlowFocus.shared.point(id, $0) }
         }
     }
 }
@@ -1003,40 +996,43 @@ struct GrokQuotaCard: View {
     var body: some View {
         let store = UsageStore.shared
         if let q = store.grok {
-            VStack(alignment: .leading, spacing: 0) {
-                QuotaHead(title: L("Grok 额度"), help: L("读的是 Grok 应用自己存下的本周用量；余额和套餐不显示"))
-                UsageStat(line: QuotaLook.grok(q, reset: store.grokReset, stale: store.grokStale))
-            }
+            if !store.claude.isEmpty || store.codex != nil { QuotaGap() }
+            UsageStat(line: QuotaLook.grok(q, reset: store.grokReset, stale: store.grokStale))
         }
     }
 }
 
-/// Every quota in one panel: Claude's accounts, Codex, Grok, a thin bar each.
+/// Between two quotas: a hairline with the same room above and below, sharing out the height the panel has to spare.
+private struct QuotaGap: View {
+    var body: some View {
+        Spacer(minLength: 7)
+        Divider().opacity(0.5)
+        Spacer(minLength: 7)
+    }
+}
+
+/// Every quota in one list: Claude's accounts, Codex, Grok, a thin bar each.
 struct UsageQuotaPanel: View {
-    static let width: CGFloat = 360
-    /// The narrowest the block to its left may be.
-    static let mainMin: CGFloat = 460
     static var shows: Bool { let s = UsageStore.shared; return !s.claude.isEmpty || s.codex != nil || s.grok != nil }
     var body: some View {
         let dim = FlowFocus.shared.lit != nil
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(L("额度")).font(T.section).frame(height: UsageBoard.head).padding(.bottom, 10)
+                .help([L("读的是 Claude Code 打开 /usage 时自己存下的数，或状态栏随每次回复送来的数，哪个新用哪个；不读账号凭证"),
+                       L("读的是 Codex 每次回复时记进对话记录的额度；余额和套餐不显示"),
+                       L("读的是 Grok 应用自己存下的本周用量；余额和套餐不显示")].joined(separator: "\n"))
             ClaudeQuotaCard()
             CodexQuotaCard()
             // Not in the map: it steps back while a chain in it is lit.
             GrokQuotaCard().opacity(dim ? 0.35 : 1)
+            if !UsageStore.shared.claude.isEmpty {
+                QuotaGap()
+                ClaudeQuotaNotify()
+            }
         }
-        .padding(.horizontal, 18).padding(.vertical, 16)
-        .frame(maxWidth: .infinity, alignment: .topLeading)
+        .padding(UsageBoard.inset)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .glassCard()
-    }
-}
-
-/// A group's name in the quota panel; where its numbers come from is in the system tooltip on it.
-struct QuotaHead: View {
-    let title: String
-    let help: String
-    var body: some View {
-        Text(title).font(T.label).foregroundStyle(.secondary).padding(.bottom, 2).help(help)
     }
 }
 
@@ -1048,7 +1044,7 @@ struct UsageStat: View {
         let tint = Color(nsColor: NSColor(hex: line.tint))
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
-                // A badge with no number is drawn darker, and its letter white: each is at least 4.5 : 1 on every account's colour.
+                // A badge with no number is drawn darker, and its letter white: chosen for at least 4.5 : 1 on every account's colour.
                 Text(verbatim: line.mark).font(.system(size: 10, weight: .bold, design: .rounded)).foregroundStyle(line.used == nil ? .white : Color.black.opacity(0.78))
                     .frame(width: 16, height: 16)
                     .background(tint.opacity(line.used == nil ? 0.5 : 0.92), in: RoundedRectangle(cornerRadius: 4, style: .continuous))
@@ -1062,9 +1058,85 @@ struct UsageStat: View {
                 Text(s).font(T.meta).foregroundStyle(Color.faint).frame(maxWidth: .infinity, alignment: .trailing)
             }
         }
-        .padding(.vertical, 8)
         .contentShape(Rectangle())
         .floatNote(line.title, line.notes)
+    }
+}
+
+/// The page's scroll view. Where there is less room than the tables need (the sidebar dragged wide), the page keeps its
+/// least width and scrolls sideways as well, instead of losing both its edges. The room is read from outside the scroll
+/// view: one that scrolls only up and down is never narrower than what it holds.
+struct UsageScroll<Page: View>: View {
+    @ViewBuilder let page: Page
+
+    var body: some View {
+        GeometryReader { g in
+            let narrow = g.size.width < UsageView.least
+            ScrollView(narrow ? [.vertical, .horizontal] : .vertical) {
+                page.frame(width: narrow ? UsageView.least : nil)
+                    .frame(maxWidth: .infinity, minHeight: narrow ? g.size.height : nil, alignment: .topLeading)
+            }
+        }
+    }
+}
+
+/// The page's first cards on one grid: the gap between any two is the same, and cards in a row are as tall as the
+/// tallest of them. What shares a row follows the width: the total beside the now card and the map beside the quotas;
+/// on a narrower page the total and the map take whole rows and the now card stands beside the quotas. A card that is
+/// not there leaves its row to the other.
+struct UsageBoard: Layout {
+    static let gap: CGFloat = 14, inset: CGFloat = 18, head: CGFloat = 24
+    enum Card { case total, now, map, quota, days }
+    struct Slot: LayoutValueKey { static let defaultValue = Card.total }
+
+    /// The right-hand column: about a third of the page, within limits.
+    static let sideMin: CGFloat = 330, sideMax: CGFloat = 520, sideShare: CGFloat = 0.32
+    /// The narrowest the map may be with the quotas beside it.
+    static let mapMin: CGFloat = 660
+
+    static func side(_ width: CGFloat) -> CGFloat { min(sideMax, max(sideMin, (width - gap) * sideShare)) }
+
+    static func rows(_ there: [Card], width: CGFloat) -> [[Card]] {
+        let has = Set(there), quota = has.contains(.quota), map: [[Card]] = has.contains(.map) ? [[.map]] : []
+        if has.contains(.days) { return quota ? [[.days, .quota]] : [[.days]] }
+        guard quota else { return [[.total, .now]] + map }
+        if !map.isEmpty, width - gap - side(width) >= mapMin { return [[.total, .now], [.map, .quota]] }
+        return [[.total], [.now, .quota]] + map
+    }
+
+    /// Each row's cards with their widths.
+    private func plan(_ subviews: Subviews, _ width: CGFloat) -> [[(LayoutSubview, CGFloat)]] {
+        let by = Dictionary(subviews.map { ($0[Slot.self], $0) }, uniquingKeysWith: { a, _ in a })
+        return Self.rows(subviews.map { $0[Slot.self] }, width: width).map { row in
+            let s = row.compactMap { by[$0] }
+            guard s.count == 2 else { return s.map { ($0, width) } }
+            let half = row == [.now, .quota]
+            let right = half ? ((width - Self.gap) / 2).rounded() : Self.side(width).rounded()
+            return [(s[0], width - Self.gap - right), (s[1], right)]
+        }
+    }
+
+    private func height(_ row: [(LayoutSubview, CGFloat)]) -> CGFloat {
+        row.map { $0.0.sizeThatFits(ProposedViewSize(width: $0.1, height: nil)).height }.max() ?? 0
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = proposal.width.flatMap { $0.isFinite ? $0 : nil } ?? Self.mapMin + Self.gap + Self.sideMin
+        let rows = plan(subviews, width)
+        return CGSize(width: width, height: rows.map(height).reduce(0, +) + Self.gap * CGFloat(max(0, rows.count - 1)))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var y = bounds.minY
+        for row in plan(subviews, bounds.width) {
+            let h = height(row)
+            var x = bounds.minX
+            for (s, w) in row {
+                s.place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(width: w, height: h))
+                x += w + Self.gap
+            }
+            y += h + Self.gap
+        }
     }
 }
 
@@ -1143,13 +1215,16 @@ struct SpreadRow: Layout {
     }
 }
 
-/// 「每天用在哪」: each day's tokens as one bar, split by the kind of work, by the account or by the source (the switch
-/// in its corner, kept between launches), with each part's share under the title and a sentence under the chart.
+/// The daily-use chart: each day's tokens as one bar, split by the kind of work, by the account or by the source
+/// (the switch in its corner, kept between launches), with each part's share under the title and a sentence under the
+/// chart.
 struct UsageDayChart: View {
     let days: [UsageDay]
     let all: DayUse
     let range: UsageRange
     @State private var hover: String?
+    /// The width the bars share, without the numbers on the left; 0 until the chart is laid out.
+    @State private var plotWidth: CGFloat = 0
 
     var body: some View {
         let store = UsageStore.shared
@@ -1158,6 +1233,7 @@ struct UsageDayChart: View {
         let shown = days.filter { !$0.isFuture }
         let parts = DayPart.parts(split, days)
         let title = Text(L("每天用在哪")).font(T.section)
+            .help(L("用在哪：一段对话的用量算给它之后第一次改到的文件类别；改完最后一个文件之后的算「没改文件」。用命令生成的文件看不到，只认编辑工具写的。"))
         let splitPicker = Picker(L("每天的柱子怎么分"), selection: Binding(get: { split }, set: { store.split = $0 })) {
             ForEach(DaySplit.allCases) { Text($0.title).tag($0) }
         }
@@ -1165,7 +1241,7 @@ struct UsageDayChart: View {
         let numbers = Button { withAnimation(.smooth) { store.showTable.toggle() } } label: { Text(store.showTable ? L("收起数字") : L("按天看数字")).roomy(5, 4) }
             .buttonStyle(.link).font(T.small)
         return VStack(alignment: .leading, spacing: 12) {
-            // The switch beside the title; under it when the column is too narrow for both (English at the smallest window).
+            // The switch beside the title; under it when the column is too narrow for both.
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 12) { title; Spacer(minLength: 12); splitPicker; numbers }
                 VStack(alignment: .leading, spacing: 8) { HStack(spacing: 12) { title; Spacer(minLength: 12); numbers }; splitPicker }
@@ -1181,10 +1257,10 @@ struct UsageDayChart: View {
                     .help(p.hint ?? "")
                 }
             }
-            // The day's key is the bar's place (labels repeat once 「All」 spans a year); the label is only what is shown.
-            // Past a month of bars only every few days are labelled, so the dates stay apart.
-            let every = days.count > 31 ? Int((Double(days.count) / 12).rounded(.up)) : 1
-            let marks = days.enumerated().filter { ($0.offset % every) == (days.count - 1) % every }.map(\.element.key)
+            // The day's key is the bar's place (labels repeat once `.all` spans a year); the label is only what is shown.
+            let every = labelEvery
+            let today = days.firstIndex(where: \.isToday) ?? days.count - 1
+            let named = Dictionary(uniqueKeysWithValues: days.enumerated().filter { ($0.offset - today) % every == 0 }.map { ($0.element.key, $0.element) })
             // A day or two (Today, Yesterday) would make each bar half the chart wide: a narrow bar of its own width instead.
             let barW: MarkDimension = days.count <= 3 ? .fixed(36) : .ratio(0.55)
             let series = split.series
@@ -1206,17 +1282,21 @@ struct UsageDayChart: View {
             .chartXSelection(value: $hover)
             .chartLegend(.hidden)
             .chartXAxis {
-                AxisMarks(values: marks) { v in
-                    // Past a month a bar is narrower than its date: the last date is written leftward from its bar,
-                    // or the chart's edge cuts it in half.
-                    AxisValueLabel(centered: true, anchor: every > 1 && v.as(String.self) == days.last?.key ? .topTrailing : nil) {
-                        if let s = v.as(String.self), let d = days.first(where: { $0.key == s }) {
+                // On an axis of names the system writes a label for every bar, whatever `values` holds: which days get
+                // one is decided in here. Not `centered`: that centres a label between two labelled days, days away
+                // from its own bar.
+                AxisMarks(values: days.map(\.key)) { v in
+                    if let d = v.as(String.self).flatMap({ named[$0] }) {
+                        // When bars are narrower than dates the last date ends at the chart's edge instead of being
+                        // centred under its bar, or the edge cuts it in half.
+                        AxisValueLabel(anchor: every > 1 && d.key == days.last?.key ? .topTrailing : .top, horizontalSpacing: 0) {
                             Text(d.label).multilineTextAlignment(.center).font(.system(size: 10, weight: d.isToday ? .bold : .regular))
                                 .foregroundStyle(d.isFuture ? Color.faint : Color.primary.opacity(0.72))   // not `.secondary`: in here that is a step below the axis's own grey, too faint to read
                         }
                     }
                 }
             }
+            .chartPlotStyle { $0.onGeometryChange(for: CGFloat.self) { $0.size.width } action: { plotWidth = $0 } }
             .chartYAxis {
                 AxisMarks(position: .leading, values: .automatic(desiredCount: 4)) { v in
                     AxisGridLine().foregroundStyle(.quaternary)
@@ -1229,7 +1309,20 @@ struct UsageDayChart: View {
                 .font(T.small).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             if store.showTable { DayTable(days: shown, parts: parts) }
         }
-        .padding(20).glassCard()   // on glass, so the window's light lines stay behind the numbers
+        .padding(UsageBoard.inset).glassCard()   // on glass, so the window's light lines stay behind the numbers
+    }
+
+    /// Every how many days a date is written under the bars, counted from today: every day while the dates have room
+    /// between them, else as many days apart as they need, and past a month about twelve dates in all.
+    private var labelEvery: Int {
+        let n = days.count
+        let few = n > 31 ? Int((Double(n) / 12).rounded(.up)) : 1
+        guard plotWidth > 0, let longest = days.map(\.label).max(by: { $0.count < $1.count }) else { return few }
+        let date = (longest as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 10, weight: .bold)]).width
+        let bar = plotWidth / CGFloat(n)
+        if bar >= date + 6 { return few }
+        // The last date ends at the chart's edge, not centred under its bar, so it reaches up to half a date further left.
+        return max(few, Int(((date * 1.5 + 6) / bar).rounded(.up)))
     }
 
     /// The sentence under the chart: each kind's share (and Codex's, which has no kinds), each account's (and why some
@@ -1288,25 +1381,35 @@ struct DayTable: View {
     let days: [UsageDay]
     let parts: [DayPart]
     var body: some View {
-        Grid(alignment: .trailing, horizontalSpacing: 18, verticalSpacing: 5) {
-            GridRow {
-                Text(L("日期")).gridColumnAlignment(.leading)
-                Text(L("合计"))
-                ForEach(parts) { Text($0.title) }
-                Text(L("回复"))
+        // The columns share the card's whole width, so the table ends where the chart above it does.
+        Grid(alignment: .trailing, horizontalSpacing: 16, verticalSpacing: 4) {
+            GridRow(alignment: .bottom) {
+                head(L("日期"), .leading)
+                head(L("合计"))
+                ForEach(parts) { head($0.title) }
+                head(L("回复"))
             }
             .font(T.label).foregroundStyle(.secondary)
+            Divider()
             ForEach(days.reversed()) { d in
                 GridRow {
-                    Text(d.longLabel).font(T.small)
-                    Text(tokText(d.total)).font(T.num(12, .medium))
-                    ForEach(parts) { p in Text(tokText(p.value(d))).font(T.num(12, .regular)).foregroundStyle(.secondary) }
-                    Text(verbatim: String(d.replies)).font(T.num(12, .regular)).foregroundStyle(.secondary)
+                    cell(Text(d.longLabel).font(T.small), .leading)
+                    cell(Text(tokText(d.total)).font(T.num(12, .medium)))
+                    ForEach(parts) { p in cell(Text(tokText(p.value(d))).font(T.num(12, .regular)).foregroundStyle(.secondary)) }
+                    cell(Text(verbatim: String(d.replies)).font(T.num(12, .regular)).foregroundStyle(.secondary))
                 }
+                Divider().opacity(0.6)
             }
         }
-        .padding(12)
-        .background(Color.tile, in: RoundedRectangle(cornerRadius: 12, style: .continuous))   // inside the chart's glass: no glass on glass
+        .padding(.horizontal, 10)
+    }
+
+    /// A column's name; a long one goes on to a second line when the columns are narrow.
+    private func head(_ s: String, _ side: Alignment = .trailing) -> some View {
+        Text(s).multilineTextAlignment(side == .leading ? .leading : .trailing).frame(maxWidth: .infinity, alignment: side)
+    }
+    private func cell(_ t: Text, _ side: Alignment = .trailing) -> some View {
+        t.lineLimit(1).fixedSize().frame(maxWidth: .infinity, alignment: side)
     }
 }
 

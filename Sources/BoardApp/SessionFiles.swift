@@ -9,8 +9,8 @@ import AppKit
 // result has is_error) does not count. Edits made through the shell (sed, cat >) are not visible here.
 //
 // Lines are found by searching the raw bytes for the tool names and only those lines are parsed: a transcript can
-// be very large. Codex rollouts are not read here (Codex.swift is the only code that opens them); a Codex
-// session shows the writes in the part of its record already read.
+// be very large. Codex rollouts are not read here; a Codex session shows the writes in the part of its record already
+// read.
 
 struct FileTouch: Identifiable, Equatable {
     let path: String

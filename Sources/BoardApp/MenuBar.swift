@@ -52,14 +52,14 @@ extension AppModel {
         return rel.contains("/") ? codeArea(rel) : L("根目录")
     }
 
-    /// 「project › block」 for one line.
+    /// The project, then › and the block, for one line.
     func whereText(_ s: LiveSession) -> String {
         let c = card(for: s)
         let place = block(for: s) ?? c?.channel
         return (c?.project ?? s.repo) + ((place?.isEmpty == false) ? " › " + place! : "")
     }
 
-    /// 「type · Step i/n」, or what is missing.
+    /// The work type and the current step, or what is missing.
     func metaText(_ s: LiveSession) -> String {
         guard let c = card(for: s) else { return s.isCodex ? L("Codex · 不登记任务卡") : L("没有登记任务卡") }
         var parts = [c.type ?? L("类型没登记")]
@@ -142,7 +142,7 @@ struct BarLabel: View {
 
 final class BoardAppDelegate: NSObject, NSApplicationDelegate {
     func applicationDockMenu(_ sender: NSApplication) -> NSMenu? { DockMenu.build(AppModel.shared) }
-    /// The usage count starts at launch so the Allowance page is ready when opened (the first full count takes a while).
+    /// The usage count starts at launch so the Allowance page is ready when opened.
     func applicationDidFinishLaunching(_ notification: Notification) {
         Notify.shared.start()
         UsageStore.shared.start()

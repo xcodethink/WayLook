@@ -13,7 +13,7 @@ extension View {
     /// For cards and rows that react to a click but are not buttons, because they hold buttons themselves: with the
     /// system's keyboard navigation on, Tab reaches them, Return or Space does what a click does. A click does not take the focus.
     func byKeyboard(_ act: @escaping () -> Void) -> some View {
-        // Only the press itself: a key held down repeats, and most of these open on one press and close on the next.
+        // Only the press itself: a key held down repeats, and a card that toggles would open and close again.
         focusable(true, interactions: .activate).onKeyPress(keys: [.return, .space], phases: .down) { _ in act(); return .handled }
     }
 }

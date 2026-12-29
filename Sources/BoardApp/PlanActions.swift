@@ -5,7 +5,7 @@ import AppKit
 //
 // Nothing here writes to a project.
 // Every button fills in an instruction, the sheet in SendSheet.swift shows all of it, and it leaves when the user
-// presses 「Send」. The AI makes the edit by the plan rules (which fields, one commit, whose words), and the board
+// presses send. The AI makes the edit by the plan rules (which fields, one commit, whose words), and the board
 // reads docs/versions.json back, so what is on screen is always what is in the file.
 
 // MARK: What the plan file says beyond the items
@@ -311,15 +311,15 @@ enum Evidence {
 
 // MARK: - Views
 
-/// 「Sent to VS Code · 3 min ago」, and a word when the plan file has not moved for a while.
+/// Where it was sent and how long ago, and a word when the plan file has not moved half an hour after the send.
 struct SentNote: View {
     let key: String
     var repo: RepoState? = nil
     @Environment(AppModel.self) private var m
     var body: some View {
         if let s = SendCenter.shared.sent[key] {
-            // Late only when the plan file really has not been written since: the clock alone would say 「hasn't changed」
-            // half an hour after every send, also when the item has long moved to 「Doing」.
+            // Late only when the plan file really has not been written since: the clock alone would warn half an hour
+            // after every send, also when the item has long moved to doing.
             let moved = repo.map { RepoState.stamp($0.path) > s.at.timeIntervalSince1970 } ?? false
             let late = !moved && m.tick.timeIntervalSince(s.at) > 30 * 60
             Text(L("已送到\(s.to) · \(ago(s.at, m.tick))") + (late ? L("，计划文件还没变化：新开的对话要你在那边按一下回车才开始，去看看") : ""))
@@ -328,7 +328,9 @@ struct SentNote: View {
     }
 }
 
-/// Under the header of a draft: what still misses, and 「Approve version」.
+/// Under the header of a draft: every check before approval, passed or not. With nothing blocking, the button that
+/// approves the version, beside one that asks the AI to fill in the open notes if there are any; otherwise only the
+/// one that asks the AI to fill in the gaps.
 struct ApprovePanel: View {
     let repo: RepoState
     let v: PlanFile.Version

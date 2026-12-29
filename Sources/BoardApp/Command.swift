@@ -36,6 +36,7 @@ enum Command {
     private static let quietGit = gitSettings([])
 
     /// The environment that gives git the settings above and `more` for one run, over the folder's own.
+    /// GIT_OPTIONAL_LOCKS=0 keeps 「status」 from writing what it found back into the project's index.
     static func gitSettings(_ more: [(key: String, value: String)]) -> [String: String] {
         let all = [("core.fsmonitor", "false"), ("core.hooksPath", "/dev/null"), ("log.showSignature", "false")] + more
         var env = ["GIT_CONFIG_COUNT": String(all.count), "GIT_OPTIONAL_LOCKS": "0", "GIT_NO_LAZY_FETCH": "1", "GIT_ALLOW_PROTOCOL": "none"]
@@ -43,7 +44,8 @@ enum Command {
         return env
     }
 
-    /// Blocks the calling thread for at most `timeout` seconds plus a moment to clean up. Not for the main thread.
+    /// Blocks the calling thread for at most `timeout` seconds, plus about 1 s to clean up (SIGTERM, then SIGKILL).
+    /// Not for the main thread.
     /// `input`, when given, is what the program reads on its standard input; otherwise it reads nothing.
     static func run(_ exe: String, _ args: [String], cwd: String? = nil, env: [String: String] = [:], input: Data? = nil,
                     timeout: Double) -> Outcome {

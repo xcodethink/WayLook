@@ -20,10 +20,9 @@ struct RollingText: NSViewRepresentable {
     var size: CGFloat = 14
     var weight: NSFont.Weight = .medium
     var from: From = .below
-    let animate: Bool
 
-    func makeNSView(context: Context) -> RollingLine { let v = RollingLine(); v.set(self, roll: false); return v }
-    func updateNSView(_ v: RollingLine, context: Context) { v.set(self, roll: animate) }
+    func makeNSView(context: Context) -> RollingLine { let v = RollingLine(); v.set(self); return v }
+    func updateNSView(_ v: RollingLine, context: Context) { v.set(self) }
 
     /// One line, as wide as its words or as the room there is, like `Text` with `lineLimit(1)`.
     func sizeThatFits(_ p: ProposedViewSize, nsView v: RollingLine, context: Context) -> CGSize? {
@@ -54,7 +53,7 @@ final class RollingLine: NSView {
         line?.frame = bounds
     }
 
-    func set(_ t: RollingText, roll: Bool) {
+    func set(_ t: RollingText) {
         if let s = shown, s.id == t.id, s.parts == t.parts, s.size == t.size, s.weight == t.weight { return }
         let font = NSFont.systemFont(ofSize: t.size, weight: t.weight)
         let para = NSMutableParagraphStyle(); para.lineBreakMode = .byTruncatingTail
@@ -75,8 +74,7 @@ final class RollingLine: NSView {
         addSubview(new); line = new
         leaving?.removeFromSuperview(); leaving = nil
         guard let old else { return }
-        // 「Reduce motion」 is looked at here as well, so a caller that forgets to pass it cannot bring the roll back.
-        guard roll, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion, window != nil, let a = new.layer, let b = old.layer else { old.removeFromSuperview(); return }
+        guard !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion, window != nil, let a = new.layer, let b = old.layer else { old.removeFromSuperview(); return }
         // In from one edge while the line before leaves by the other, both fading: the same as `.push`.
         let step = (t.from == .below ? 1 : -1) * max(bounds.height, size.height)
         leaving = old
@@ -111,7 +109,8 @@ final class RollingLine: NSView {
         }
     }
 
-    /// One drawn line. Drawn again only when its words, its width or the system's look (Increase Contrast, say) change.
+    /// One drawn line. Drawn again only when its words, its width or the system's look (a higher-contrast setting, say)
+    /// change.
     final class Words: NSView {
         var words: NSAttributedString { didSet { needsDisplay = true } }
         init(_ w: NSAttributedString) {

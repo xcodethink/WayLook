@@ -7,7 +7,7 @@ import Foundation
 //  2. When the project has a conversation open, the instruction goes to it by default (copied, its window comes
 //     forward, the user pastes), and a new conversation opens only when there is none.
 //
-// These are defaults: every choice is still listed in the confirmation window, and nothing leaves before 「Send」.
+// These are defaults: every choice is still listed in the confirmation window, and nothing leaves before the user sends it.
 //
 // The user may talk to several AIs in several VS Codes, so the one a new conversation opens in is decided by where the
 // project itself is or was open (SendRooms); `rooms` below only breaks ties there and orders the ones not offered first.

@@ -1,6 +1,6 @@
 import SwiftUI
 
-// MARK: - 「Now」 on the Allowance page, and the three small numbers beside the total
+// MARK: - The now card on the Allowance page, and the three small numbers beside the total
 //
 // Both read what the two usage counts already keep (UsageState.active and .recent, and Codex's the same way); nothing
 // else is read for them.
@@ -64,7 +64,7 @@ struct UsageNow: Equatable {
         }
     }
 
-    /// 「45 分钟」, 「3.2 小时」; 「—」 for none.
+    /// Minutes under an hour, else hours to one decimal; a dash for none.
     static func duration(minutes m: Int) -> String {
         if m <= 0 { return "—" }
         if m < 60 { return L("\(m) 分钟") }
@@ -81,28 +81,19 @@ struct UsageNowCard: View {
     var body: some View {
         let busy = UsageNow.busy(m)
         let now = UsageNow.make(UsageStore.shared.snap, now: m.tick, busy: busy, codex: UsageStore.shared.codexUse)
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text(L("此刻")).font(T.section)
                 Text(L("最近 60 分钟")).font(T.meta).foregroundStyle(Color.faint).lineLimit(1)
                 Spacer(minLength: 8)
                 rate(now)
             }
-            VStack(spacing: 4) {
-                NowSpark(minutes: now.minutes).frame(height: 56)
-                HStack {
-                    Text(L("\(UsageNow.span) 分钟前"))
-                    Spacer()
-                    Text(L("\(1) 分钟前"))
-                }
-                .font(T.meta).foregroundStyle(Color.faint)
-                .accessibilityHidden(true)
-            }
-            Divider().opacity(0.6)
+            .frame(height: UsageBoard.head)
+            NowSpark(minutes: now.minutes).frame(minHeight: 52, idealHeight: 52, maxHeight: .infinity)
             if now.rows.isEmpty { idle(now) } else { rows(now) }
         }
-        .padding(20)
-        .frame(maxWidth: .infinity, alignment: .topLeading)
+        .padding(UsageBoard.inset)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .glassCard()
     }
 
@@ -118,28 +109,46 @@ struct UsageNowCard: View {
                                     L("正在进行的这一分钟不算在内。会话记录每分钟读一次，最近那一分钟可能还没读全，所以这个数和曲线最右边会偏低一点，过一两分钟补齐。")])
     }
 
+    /// The most conversations named; with more working, one line fewer and the rest counted together under them.
+    static let most = 4
+
+    /// One line each: whose it is by its colour, the conversation, what it used. Its project and account are in the
+    /// card that shows on hover.
     private func rows(_ n: UsageNow) -> some View {
-        VStack(alignment: .leading, spacing: 9) {
+        let shown = n.rows.count > Self.most ? Array(n.rows.prefix(Self.most - 1)) : n.rows
+        let rest = Array(n.rows.dropFirst(shown.count))
+        return VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline) {
                 Text(L("正在干活的会话 · \(n.rows.count) 个")).font(T.label).foregroundStyle(.secondary)
                 Spacer(minLength: 8)
                 Text(L("这 60 分钟")).font(T.meta).foregroundStyle(Color.faint)
             }
-            ForEach(n.rows) { r in
+            ForEach(shown) { r in
                 let c = Color(nsColor: NSColor(hex: FlowGraph.tint(r.busy.account)))
-                HStack(spacing: 9) {
-                    Circle().fill(c).frame(width: 7, height: 7).shadow(color: c, radius: 4)
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(r.busy.title).font(T.small).lineLimit(1)
-                        Text(([SessionUse.shown(r.busy.project)].filter { !$0.isEmpty } + [FlowGraph.accountTitle(r.busy.account)]).joined(separator: " · "))
-                            .font(T.meta).foregroundStyle(Color.faint).lineLimit(1)
-                    }
-                    Spacer(minLength: 8)
-                    Text(tokText(r.tok)).font(T.num(12, .semibold)).foregroundStyle(r.tok > 0 ? Color.primary : Color.secondary)
-                }
-                .accessibilityElement(children: .combine)
+                line(Circle().fill(c).frame(width: 7, height: 7).shadow(color: c, radius: 4), r.busy.title, r.tok)
+                    .floatNote(r.busy.title, [Self.whose(r)])
+            }
+            if !rest.isEmpty {
+                line(Circle().strokeBorder(Color.faint, lineWidth: 1).frame(width: 7, height: 7), L("其他 \(rest.count) 个"), rest.reduce(0) { $0 + $1.tok })
+                    .foregroundStyle(.secondary)
+                    .floatNote(L("其他 \(rest.count) 个"), rest.map { "\($0.busy.title) · \(tokText($0.tok))" })
             }
         }
+    }
+
+    private static func whose(_ r: UsageNow.Row) -> String {
+        ([SessionUse.shown(r.busy.project)].filter { !$0.isEmpty } + [FlowGraph.accountTitle(r.busy.account)]).joined(separator: " · ")
+    }
+
+    private func line(_ dot: some View, _ title: String, _ tok: Int) -> some View {
+        HStack(spacing: 9) {
+            dot
+            Text(title).font(T.small).lineLimit(1)
+            Spacer(minLength: 8)
+            Text(tokText(tok)).font(T.num(12, .semibold)).foregroundStyle(tok > 0 ? Color.primary : Color.secondary)
+        }
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
     }
 
     private func idle(_ n: UsageNow) -> some View {

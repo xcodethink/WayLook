@@ -11,13 +11,13 @@ import Darwin
 
 struct SessionHost: Equatable {
     enum Kind: Equatable { case panel, editorTerminal, terminal, desktop, codex }
-    let app: String          // 「VS Code」「Claude desktop app」「Terminal」「iTerm2」…
-    let place: String?       // 「my-app window」「ttys003」
+    let app: String          // the app's name as the page shows it
+    let place: String?       // the window's folder, or the terminal device
     let symbol: String
     let kind: Kind
     /// VS Code can run several environments, each with several terminals. One VS Code started with its own
-    /// --user-data-dir is a separate environment (e.g. one per Claude account: <folder>/work/data …).
-    var env: String? = nil       // 「Environment work」; nil when the editor runs with its default data folder
+    /// --user-data-dir is a separate environment (one per Claude account, say: <folder>/<name>/data …).
+    var env: String? = nil       // the environment's name as shown; nil when the editor runs with its default data folder
     var envPath: String? = nil
     /// The extension host process: one per VS Code window, so two windows on folders with the same name stay apart.
     var window: String? = nil
@@ -87,7 +87,7 @@ enum HostProbe {
         return ((cwd as NSString).lastPathComponent, nil)
     }
 
-    /// --user-data-dir=<folder>/work/data → 「Environment work」. No flag: the default environment (nil).
+    /// --user-data-dir=<folder>/<name>/data → the environment, shown by that name. No flag: the default environment (nil).
     static func environment(_ argv: [String]) -> (String?, String?) {
         var dir: String?
         for (i, a) in argv.enumerated() {
@@ -172,7 +172,7 @@ enum HostProbe {
     }
 }
 
-/// 「Where」: the app and the window or terminal tab, plus the account.
+/// The where row: the app and the window or terminal tab, plus the account.
 struct HostLine: View {
     let s: LiveSession
     var body: some View {

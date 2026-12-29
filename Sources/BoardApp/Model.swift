@@ -3,7 +3,6 @@ import Observation
 import AppKit
 import SwiftUI
 import CoreServices
-import UserNotifications
 
 // MARK: - Paths
 
@@ -96,9 +95,9 @@ enum Paths {
     /// The version-plan rules and their checks (the rules document, the schema and examples, plan-check.mjs,
     /// contract-status.mjs): the copy that comes with the app, unless a folder is set (`planFolder`, no switch in
     /// Settings: for using a copy kept somewhere else).
-    static var planDir: String { setting(.planFolder) ?? appDir + "/plan/version" }
+    static let planDir = setting(.planFolder) ?? appDir + "/plan/version"
     /// The contract calculator: progress, health and what waits for the user, per version.
-    static var contractStatus: String { planDir + "/contract-status.mjs" }
+    static let contractStatus = planDir + "/contract-status.mjs"
     static var node: String? {
         let nvm = home + "/.nvm/versions/node"
         let fromNvm = ((try? FileManager.default.contentsOfDirectory(atPath: nvm)) ?? [])
@@ -175,8 +174,8 @@ enum ProcInfo {
 
 enum Shell {
     /// What a program printed, or nil when it failed, was missing, or did not answer in time. Not for the main thread.
-    static func run(_ exe: String, _ args: [String], timeout: Double = 20) -> String? {
-        Command.run(exe, args, timeout: timeout).text
+    static func run(_ exe: String, _ args: [String]) -> String? {
+        Command.run(exe, args, timeout: 20).text
     }
 
     static func repoName(commonDir: String) -> String {
@@ -264,7 +263,7 @@ func describe(tool name: String, input: [String: Any]) -> (icon: String, verb: S
     }
 }
 
-// MARK: - Work classes (Flow Framework + Process & records), colors checked for contrast and distance
+// MARK: - Work classes (Flow Framework + Process & records), colours chosen for contrast and distance
 
 enum WorkClass: String, CaseIterable, Identifiable {
     case feature = "特性", defect = "缺陷", risk = "风险", debt = "债务", pending = "交付·类型待定", process = "过程与记录"  // not UI text: glossary keys, also the class names CommitFeed gives
@@ -280,7 +279,7 @@ enum WorkClass: String, CaseIterable, Identifiable {
         case .process: return L("过程与记录")
         }
     }
-    /// Contrast checked on #2C2C2E, and each hue stays at least ΔE 15 (normal vision) from the waiting colour.
+    /// Each hue stays at least ΔE 15 (normal vision) from the waiting colour.
     /// Process is a neutral gray: colour on a bar means delivery, gray means overhead.
     var color: Color {
         switch self {
@@ -318,7 +317,7 @@ struct Action: Identifiable, Equatable {
     let id: String
     let time: Date
     let icon: String
-    let verb: String      // Read / Edit / Run / Said / You …
+    let verb: String      // the shown verb, in the page's language
     let object: String    // file name, command description, message text
     var path: String? = nil   // full file path for file tools, used for the scope check
     /// What the step did, from the tool's name. Decisions read this, never `verb`, which is a shown word.
@@ -362,7 +361,7 @@ struct TaskCard: Decodable, Equatable {
     }
 
     /// AIs write the cards. A field in an unexpected shape costs that field, never the whole card: a dropped card
-    /// would make the board say 「No task card」 about a session that has one.
+    /// would make the board report a missing card for a session that has one.
     init(from d: Decoder) throws {
         let c = try d.container(keyedBy: CodingKeys.self)
         func get<T: Decodable>(_ k: CodingKeys) -> T? { (try? c.decodeIfPresent(T.self, forKey: k)) ?? nil }
@@ -461,13 +460,13 @@ struct TaskCard: Decodable, Equatable {
     @ObservationIgnored var asking: String?
     @ObservationIgnored var answeredWait: Date?
     @ObservationIgnored var saidBeforeAsking: String?
-    /// The words the board put in 「Last said」 for a permission question, so it knows them again without reading them.
+    /// The words the board put in the last-said line for a permission question, so it knows them again without reading them.
     @ObservationIgnored var approvalNote: String?
     @ObservationIgnored var unshown = Unshown()
     var entry = ""
     var actions: [Action] = []
-    /// The files it wrote, kept apart from `actions`: those hold the last forty of every kind, which a busy conversation
-    /// fills with commands in a few minutes (ArchSeen).
+    /// The files it wrote, kept apart from `actions`: those hold the last forty of every kind, so commands can
+    /// push a write out of them (ArchSeen).
     var wrote: [Action] = []
     var current: Action?
     /// The AI's most recent message, kept longer than the one-line action, so a waiting session shows what it stopped on.
@@ -487,14 +486,14 @@ struct TaskCard: Decodable, Equatable {
     }
 
     func waitingMinutes(at now: Date) -> Double { busy ? 0 : now.timeIntervalSince(statusSince) / 60 }
-    /// Quiet for two hours. Not with a question still open: a question asked late at night stays in 「Waiting for you」 and the
+    /// Quiet for two hours. Not with a question still open: a question asked late at night stays in the waiting group and the
     /// menu bar number in the morning, not in the grey list that cannot be clicked.
     func isStale(at now: Date) -> Bool { waitingMinutes(at: now) > 120 && question == nil }
     var entryText: String { entry == "claude-desktop" ? L("桌面版") : entry == "claude-vscode" ? "VS Code" : entry == Codex.entry ? "Codex" : (entry.isEmpty ? L("终端") : entry) }
     var isCodex: Bool { entry == Codex.entry }
 
     /// On a language switch: back to how it was before its record was read, for what the board put into words while reading it (each
-    /// action's verb, 「Waiting for your approval: …」, a question's 「(3 questions)」). AppModel.relocalize then reads the record again.
+    /// action's verb, the approval line, a question's count). AppModel.relocalize then reads the record again.
     /// What is the same in every language stays: what the AI said before it had to ask, the wait the record already
     /// answered, the user's last words, the progress it reported, where it works, and the files it wrote (`wrote` reaches
     /// further back than the record read again; the same write read twice is counted once, ArchSeen.writes).
@@ -669,7 +668,7 @@ struct PlanFile: Decodable, Equatable {
 /// work, the rest is unplanned. Commits before the version started are not judged. The classes and the record and
 /// incident patterns follow classifyCommit in plan/version/versions-lib.mjs. Two ways the calculator can still say
 /// otherwise: the board takes the items of every version in progress, the calculator those of its current one; and
-/// the calculator copy in the folder the `planFolder` setting names may list more record patterns.
+/// the rules of the copy in the folder the `planFolder` setting names may differ from the bundled ones.
 enum PlanFit: String, CaseIterable, Identifiable {
     case planned = "计划内", unplanned = "计划外", incident = "事故处理", docs = "记录类", before = "版本开始前"  // not UI text: same names as the classes in versions-lib.mjs
     var id: String { rawValue }
@@ -854,7 +853,7 @@ enum Page: Hashable { case now, overview, usage, project(String) }
     var sessions: [LiveSession] = []
     var repos: [RepoState] = []
     var page: Page? = .now
-    /// The clock for words like 「3 min ago」. A page body that reads it is worked out again, and redrawn whole, at every
+    /// The clock for words that say how long ago. A page body that reads it is worked out again, and redrawn whole, at every
     /// move, so pages leave it to the small views that show such words (ClockText) and read `today` or `staleClock`.
     var tick = Date()
     /// Midnight today: what day-level values (days left, this week's dates) are worked out against. Moves once a day.
@@ -911,9 +910,8 @@ enum Page: Hashable { case now, overview, usage, project(String) }
     init() {
         reloadSessions()
         watchers.append(FSWatcher(paths: Paths.sessionDirs.map(\.path)) { [weak self] _ in self?.pollSessions() })
-        // Busy sessions append to their transcripts several times a second. The first write after a quiet spell
-        // still arrives at once (NoDefer); the rest are gathered for 0.75 s and read in one go, so the page
-        // redraws a few times per burst instead of once per line.
+        // The first write after a quiet spell arrives at once (NoDefer); the rest are gathered for 0.75 s and read in
+        // one go, so the page redraws a few times per burst instead of once per line.
         watchers.append(FSWatcher(paths: [Paths.projects], latency: 0.75) { [weak self] p in self?.transcriptsChanged(p) })
         if FileManager.default.fileExists(atPath: Codex.sessionsDir) {
             watchers.append(FSWatcher(paths: [Codex.sessionsDir]) { [weak self] p in self?.codexChanged(p) })
@@ -923,7 +921,7 @@ enum Page: Hashable { case now, overview, usage, project(String) }
         reloadCards()
         watchers.append(FSWatcher(paths: [realPath(Paths.live)]) { [weak self] _ in self?.reloadCards() })
         // Safety net only: catches processes that died without touching their status file. Events do the real work.
-        // The clock text is minute-grained (「3 min ago」), so `tick` moves every 10 s, plus once right when a
+        // The clock text is minute-grained, so `tick` moves every 10 s, plus once right when a
         // new-commit highlight runs out, and only while a window can be seen. A window coming into view moves it and
         // puts the collected changes on the page (`watchVisibility`); this catches one that did so without saying.
         timer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
@@ -991,7 +989,7 @@ enum Page: Hashable { case now, overview, usage, project(String) }
     /// The same signs as sentences, for the places that only show them.
     func drift(for s: LiveSession) -> [String] { drifts(for: s).map(\.text) }
 
-    /// The card's 「On plan」 checked against the project's plan file: the item number has to exist there.
+    /// The card's on-plan field checked against the project's plan file: the item number has to exist there.
     /// nil when there is nothing to check (no card, card says off-plan, or the project has no plan).
     func planCheck(for s: LiveSession) -> (ok: Bool, text: String)? {
         guard let c = card(for: s), c.plan?.inPlan == true,
@@ -1079,7 +1077,8 @@ enum Page: Hashable { case now, overview, usage, project(String) }
         }
         let noPlan = repos.filter { $0.plan == nil && $0.planError == nil && ($0.commits.first?.time ?? .distantPast) > weekAgo }
         if !noPlan.isEmpty {
-            // Clicking it opens the first of them, where 「Plan it」 is: it looks like the other rows, so it acts like them.
+            // Clicking it opens the first of them, where the plan-it button is: it looks like the other rows, so it
+            // acts like them.
             out.append(Decision(id: "noplan", repo: noPlan.first, symbol: "exclamationmark.triangle.fill", urgent: false,
                                 text: L("\(noPlan.count) 个这周在动的项目没有写下计划，做的事无法对照：") + noPlan.prefix(6).map(\.name).joined(separator: L("、")) + (noPlan.count > 6 ? L(" 等") : ""),
                                 names: noPlan.map(\.name)))
@@ -1216,7 +1215,7 @@ enum Page: Hashable { case now, overview, usage, project(String) }
         guard !recs.isEmpty else { return }
         let first = s.actions.isEmpty
         var question = s.question
-        // 「Waiting for your approval: an action」 stands in until the call shows up in the transcript. It is not a question these records
+        // The general approval line stands in until the call shows up in the transcript. It is not a question these records
         // can answer: it is put back below, by then with what the yes is for.
         if s.asking == Approval.unnamed { question = nil; s.asking = nil }
         var (acts, current, said, ask, progress, cwd, tops) = s.unshown.parts
@@ -1299,8 +1298,8 @@ enum Page: Hashable { case now, overview, usage, project(String) }
         post(s, now: turned || first || !busy)
     }
 
-    /// Transcripts grow large; the startup tail (300 KB) often misses the last self-reported
-    /// progress line and the user's last real instruction. Look further back once, off the main thread.
+    /// Transcripts grow large; the last self-reported progress line and the user's last real instruction
+    /// may lie before the startup tail (300 KB). Look further back once, off the main thread.
     /// One at a time: many conversations looking back at once at start-up, each holding megabytes of
     /// parsed records, would make the board's memory jump.
     private static let lookBack = DispatchQueue(label: "board.lookback", qos: .utility)
@@ -1317,7 +1316,7 @@ enum Page: Hashable { case now, overview, usage, project(String) }
 
     private static let userMark = Data(#""type":"user""#.utf8), diMark = Data("第".utf8)  // not UI text: bytes for finding Chinese progress lines in the transcript
     /// An English report (「Step 3/8 (schema), on track」, progressRegexEn) starts with one of these words. Only the AI's
-    /// own lines are looked at for them: the words are common in what tools print.
+    /// own lines are looked at for them: the words also appear in what tools print.
     private static let aiMark = Data(#""type":"assistant""#.utf8)
     private static let enMarks = ["step", "item", "task", "part", "batch"].flatMap { w in [w, w.capitalized].map { Data(($0 + " ").utf8) } }
 
@@ -1330,7 +1329,7 @@ enum Page: Hashable { case now, overview, usage, project(String) }
         let chunk = 1 << 20, most = 48 << 20
         while end > 0 && size - end < most && (progress == nil || ask == nil) {
           // Each megabyte is given back before the next is read: on a background queue nothing is released until the
-          // whole look back is over, and parsed records take far more memory than their bytes in the file.
+          // whole look back is over.
           autoreleasepool {
             let start = max(0, end - chunk)
             try? h.seek(toOffset: UInt64(start))
@@ -1340,9 +1339,9 @@ enum Page: Hashable { case now, overview, usage, project(String) }
             carry = start > 0 && !lines.isEmpty ? Data(lines.removeFirst()) : Data()   // first piece may be cut
             for line in lines.reversed() {
                 if progress != nil && ask != nil { break }
-                // Most records are tool calls and their output. Only two kinds can hold what is looked for: the user's
-                // own words, and a line of the AI's with `第` (the Chinese ordinal mark) in it, or with one of the English words a report starts
-                // with. The rest is not parsed at all.
+                // Only two kinds can hold what is looked for: the user's own words, and a line of the AI's with `第` (the
+                // Chinese ordinal mark) in it, or with one of the English words a report starts with. The rest is not
+                // parsed at all.
                 let wanted = (ask == nil && line.range(of: Self.userMark) != nil) || (progress == nil && (line.range(of: Self.diMark) != nil
                     || (line.range(of: Self.aiMark) != nil && Self.enMarks.contains { line.range(of: $0) != nil })))
                 guard wanted, let o = try? JSONSerialization.jsonObject(with: Data(line)) as? [String: Any],
@@ -1402,13 +1401,13 @@ enum Page: Hashable { case now, overview, usage, project(String) }
     }
 
     /// The number has to be followed by a word for a piece of work, or straight by 「（」 or 「：」. Without that, the
-    /// number of a document (`第 5/2026 号`, document no. 5/2026), a date, a page or a day would be shown as plan progress.
+    /// number of a document, a date, a page or a day would be shown as plan progress.
     /// What the work is called may be left out (`第 3/7 项，导入完成`, item 3/7, import done).
     static let progressRegex = try! NSRegularExpression(pattern: #"第\s*(\d{1,3})\s*/\s*(\d{1,3})\s*(?:(?:项|步|批|件)\s*(?:[（(：:]\s*([^）)\n，,。]{1,40}))?|[（(：:]\s*([^）)\n，,。]{1,40}))"#)  // not UI text: recognises the Chinese progress lines the AI writes
 
     /// The same report in English, for AIs given English instructions: 「Step 3/7 (data import), on track」,
     /// 「Item 2 of 5: schema, off plan: …」. A word for a piece of work has to come first, as in Chinese, so a date or a
-    /// law's number is not read as progress.
+    /// document's number is not read as progress.
     static let progressRegexEn = try! NSRegularExpression(
         pattern: #"\b(?:step|item|task|part|batch)\s+(\d{1,3})\s*(?:/|of)\s*(\d{1,3})\b(?:\s*[(:]\s*([^)\n,.;—–]{1,40}))?"#, options: [.caseInsensitive])
     private static let onTrackEn = try! NSRegularExpression(
@@ -1487,7 +1486,7 @@ enum Page: Hashable { case now, overview, usage, project(String) }
     private func refresh(_ r: RepoState) {
         let path = r.path
         feedQueue.addOperation {
-            let (rows, outcome) = CommitFeed.read(path, days: 56)
+            let (rows, outcome) = CommitFeed.read(path)
             guard let rows else {
                 let missing = !DevTools.installed
                 // The commits read before stay; another try in a minute, or at the next commit.

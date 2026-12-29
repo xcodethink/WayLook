@@ -1,11 +1,11 @@
 import SwiftUI
 
-/// 「items done / items in all」 for the version being worked on. The only place in the app that turns the plan into that
+/// Items done out of all items, for the version being worked on. The only place in the app that turns the plan into that
 /// number: the overview, the plan page and the structure page all read it from here.
 ///
 /// Done = the calculator's delivered count (done with evidence, or accepted with the user's words; an item whose linked
 /// serious problem is still open does not count). Total leaves out the items the user agreed to cut: they are no
-/// longer part of this version, and the calculator's own 「x/y delivered」 sentence on the plan page counts the same way.
+/// longer part of this version, and the calculator's own delivered count on the plan page counts the same way.
 struct PlanCount: Equatable {
     let done: Int
     let total: Int

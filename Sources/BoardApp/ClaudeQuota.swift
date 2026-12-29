@@ -5,7 +5,7 @@ import Foundation
 // Read-only. Two places hold the numbers, and for each account the newer of the two is shown:
 //
 // 1. What Claude Code itself kept from the last time /usage was opened in that account: the key
-//    「cachedUsageUtilization」 in the account's .claude.json (~/.claude.json for the default account,
+//    `cachedUsageUtilization` in the account's .claude.json (~/.claude.json for the default account,
 //    <profiles folder>/<name>/.claude/.claude.json for the others). The same file holds the account's name, e-mail and
 //    many settings; none of that is decoded. The bytes of that one key's object are cut out of the file and only they
 //    are parsed, and from them only fetchedAtMs and, for the 5-hour and 7-day windows, utilization,
@@ -16,8 +16,8 @@ import Foundation
 //    and 7-day windows that came with the account's newest reply, in <data>/cache/claude-limits/<name>.json. That
 //    script writes nothing else from what Claude Code hands the status line.
 //
-// The percentage is shown as /usage shows it: the whole number Claude Code stores (it is the exact share rounded up);
-// from the status line, which brings two decimals, the share rounded up.
+// The percentage is shown as /usage shows it: the whole number Claude Code stores; from the status line, which brings
+// two decimals, the share rounded up.
 
 struct ClaudeQuota: Equatable {
     struct Window: Equatable {
@@ -52,7 +52,7 @@ struct ClaudeQuota: Equatable {
     var source: Source?
 
     /// Whether each window had reset by `now` (then its share no longer holds until new numbers come), and whether the
-    /// numbers were more than an hour old by then (Claude Code itself trusts its kept copy for an hour).
+    /// numbers were more than an hour old by then.
     struct Resets: Equatable { var week = false, fiveHours = false, old = false }
     static let fresh: TimeInterval = 3600
     func resets(at now: Date) -> Resets {
@@ -231,8 +231,8 @@ enum ClaudeQuotaText {
         return q.source == .reply ? L("\(w) 回复时带来的数") : L("\(w) 打开 /usage 时查的数")
     }
 
-    /// The menu bar line for the fullest account: 「Claude 本周」, the share, the account, how old the numbers are when
-    /// more than an hour, and when the week resets.
+    /// The menu bar line for the fullest account: the product and the window, the share, the account, how old the
+    /// numbers are when more than an hour, and when the week resets.
     static func bar(_ qs: [ClaudeQuota], resets: [ClaudeQuota.Resets]) -> (percent: String, account: String, age: String?, reset: String)? {
         guard let i = fullestIndex(qs, resets: resets), let w = qs[i].week else { return nil }
         let old = resets.indices.contains(i) && resets[i].old

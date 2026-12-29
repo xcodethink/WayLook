@@ -5,7 +5,7 @@ import Foundation
 // words are translated and a decision that compared them would flip with the language. The decisions keep fixed
 // codes, defined here and next to the data they come from; the words are made from the codes where they are shown.
 
-/// What one AI step did, decided from the tool's name. Never from the word shown for it (Read, Edit, Write, Run …).
+/// What one AI step did, decided from the tool's name. Never from the word shown for it.
 enum Act: Equatable {
     case read, edit, write, delete, command, other
 

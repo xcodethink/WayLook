@@ -12,7 +12,7 @@ import Darwin
 // is sent: the instruction is on the clipboard and the user is told. Not arriving is better than arriving in another
 // project.
 //
-// How the window is found (as of VS Code 1.151.1):
+// How the window is found:
 //  - VS Code keeps one folder of logs per start, <data>/logs/<start time>/, with window<N>/ inside for every window it
 //    opened since. Every `code …` call leaves a folder too, without windows: the newest one that has windows is the
 //    running VS Code's.
@@ -150,8 +150,9 @@ enum CodeWindows {
         guard Shell.run(code, SendRoute.codeArgs(dir, [path])) != nil else { return L("VS Code 没有打开，指令已经在剪贴板里。") }
         switch wait(path: path, dir: dir) {
         case .found(let n):
-            // VS Code asks 「Allow an extension to open this URI?」 inside the target window. After a slow start the user may have moved on,
-            // so the window is brought forward once more; otherwise the question would wait unseen.
+            // VS Code asks whether the extension may open the link, inside the target window. After a start that took
+            // over 4 s the user may have moved on, so the window is brought forward once more; otherwise the question
+            // would wait unseen.
             if Date().timeIntervalSince(began) > 4 { _ = Shell.run(code, SendRoute.codeArgs(dir, [path])) }
             return Shell.run(code, SendRoute.codeArgs(dir, ["--open-url", link(prompt: prompt, window: n)])) == nil
                 ? L("窗口开了，但新会话没有打开。在里面新开一个 Claude 会话，粘贴就行。") : nil

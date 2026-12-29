@@ -2,9 +2,9 @@ import SwiftUI
 
 // MARK: - Plain words for the board's terms, on hover
 //
-// For Feature / Defect / Risk / Debt / Delivery · type pending / Process & records and the board's other terms.
-// The system tooltip is slow to come and is a single grey line; this one comes after a third of a second and has room
-// for an example. Every text says what the board really counts: the classes follow CommitClass in
+// For the work classes, the plan words and the board's other terms.
+// The system tooltip shows on its own delay and is a single grey line; this one comes after 0.35 s and has room for an
+// example. Every text says what the board really counts: the classes follow CommitClass in
 // CommitFeed.swift (what the commit message says first, then which files it changed), the plan words follow the plan
 // calculator's classifyCommit.
 
@@ -69,7 +69,7 @@ struct Term: Equatable {
     static func named(_ n: String) -> Term? { let n = alias[n] ?? n; return all.first { $0.name == n } }
 }
 
-/// The words inside the bubble. `fact`: what this mark says right now (「Commits: 12 (30%)」).
+/// The words inside the bubble. `fact`: what this mark says right now (its number and share, say).
 struct TermNote: View {
     let t: Term
     let fact: String?
@@ -136,22 +136,19 @@ private struct HoverAnchor: NSViewRepresentable {
     static func dismantleNSView(_ v: ExplainAnchorView, coordinator: ()) { v.leave() }
 }
 
-final class ExplainAnchorView: NSView {
+/// A hover sensor, so its bubble also goes when the page scrolls the word away from a pointer that stands still.
+final class ExplainAnchorView: HoverSensorView {
     var term: Term?
     var fact: String?
     /// A bubble of its own instead of a term's (`floatNote`).
     var note: AnyView?
     private var wait: DispatchWorkItem?
 
-    override func hitTest(_ point: NSPoint) -> NSView? { nil }
-    override func updateTrackingAreas() {
-        super.updateTrackingAreas()
-        trackingAreas.forEach(removeTrackingArea)
-        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeInActiveApp, .inVisibleRect], owner: self))
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        act = { [weak self] over in if over, NSApp.isActive { self?.enter() } else { self?.leave() } }
     }
-    override func mouseEntered(with event: NSEvent) { enter() }
-    override func mouseExited(with event: NSEvent) { leave() }
-    override func viewWillMove(toWindow w: NSWindow?) { if w == nil { leave() } }
+    required init?(coder: NSCoder) { fatalError() }
 
     func enter() {
         wait?.cancel()

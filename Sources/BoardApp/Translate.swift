@@ -7,7 +7,8 @@ import Translation
 /// Uses macOS's own translation with the languages already installed on this Mac, so the titles never
 /// leave the machine. Each title is translated once and kept in cache/translate/zh-Hans.json in the board's data folder.
 /// Until a translation arrives, or on a Mac without the language pack, the original is shown.
-/// The original is always one hover away, and turning off View › 「Show English commit messages in Chinese」 turns translation off.
+/// The original is always one hover away, and turning off the View menu item that translates English commit messages
+/// turns translation off.
 @MainActor @Observable
 final class CommitZh {
     static let shared = CommitZh()
@@ -107,7 +108,7 @@ struct CommitTitle: View {
     }
 }
 
-/// View › 「Show English commit messages in Chinese」 (disabled in the English interface).
+/// The View menu item that translates English commit messages (disabled outside the Chinese interface).
 struct TranslateCommands: Commands {
     @AppStorage(CommitZh.key) private var chinese = true
     var body: some Commands {

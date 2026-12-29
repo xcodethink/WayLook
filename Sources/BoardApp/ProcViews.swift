@@ -54,7 +54,7 @@ struct RunawayBanner: View {
     }
 }
 
-/// 「它开的进程」 in a conversation's inspector.
+/// The processes field in a conversation's inspector.
 struct SessionProcsField: View {
     let s: LiveSession
     @State private var stopping: LiveSession?

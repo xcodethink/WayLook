@@ -13,7 +13,8 @@ mkdir -p "$APP/Contents/Resources"
 ditto .build/release/BoardApp_BoardApp.bundle "$APP/Contents/Resources/BoardApp_BoardApp.bundle"
 cp assets/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
 # SwiftPM records the deployment target (14.0) as the SDK the binary was built against, so macOS treats the
-# app as an old one and keeps the pre-27 look for the sidebar, toolbar and controls. Record the real SDK.
+# app as an old one and keeps an older look for the sidebar, toolbar and controls instead of the one of the SDK
+# it was built with. Record the real SDK.
 SDKV=$(xcrun --sdk macosx --show-sdk-version)
 xcrun vtool -set-build-version macos 14.0 "$SDKV" -replace -output "$APP/Contents/MacOS/BoardApp" "$APP/Contents/MacOS/BoardApp"
 cat > "$APP/Contents/Info.plist" <<PLIST
@@ -27,7 +28,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 <key>CFBundleIconFile</key><string>AppIcon</string>
 <key>NSHumanReadableCopyright</key><string>Copyright © 2026 xcodethink. Code under AGPL-3.0-only; the WayLook name and icon are not licensed.</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>0.1.0</string>
+<key>CFBundleShortVersionString</key><string>0.1.1</string>
 <key>CFBundleVersion</key><string>1</string>
 <key>CFBundleDevelopmentRegion</key><string>zh_CN</string>
 <key>CFBundleLocalizations</key><array><string>zh-Hans</string><string>en</string><string>zh-Hant</string><string>ja</string><string>ko</string><string>es</string><string>fr</string><string>hi</string><string>ar</string></array>

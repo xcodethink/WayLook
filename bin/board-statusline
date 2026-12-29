@@ -17,7 +17,8 @@ resets_at (Unix seconds). This script goes in front of whatever status line comm
    however they are written), digits, ".", "_" and "-", start with a letter or digit, and not be "default" in any
    case, which is the main account's; for any other name nothing is written.
 
-It never prints to stderr and always exits 0: whatever goes wrong here must not touch the status line.
+Run as the status line (no arguments), it never prints to stderr and always exits 0: whatever goes wrong here must not
+touch the status line.
 The data folder is the one the app uses (Settings, else the default).
 Runs on the python3 that comes with macOS (3.9) as well as newer ones.
 
@@ -84,7 +85,7 @@ def real_home() -> str:
 
 def setting(home: str, key: str) -> str:
     """A folder from the app's settings file, as bin/board-card reads it, but from the file itself: this runs after
-    every reply, and the defaults command costs more than the rest of the script."""
+    every reply, so it reads the file instead of starting the defaults command."""
     def read(domain: str) -> dict:
         try:
             with open(os.path.join(home, "Library", "Preferences", domain + ".plist"), "rb") as f:

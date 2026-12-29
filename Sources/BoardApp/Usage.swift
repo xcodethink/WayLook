@@ -18,7 +18,7 @@ import Darwin
 // - A reply can also appear in a second record file (resuming or forking a session copies its history).
 //   A reply counts once on the whole machine, in whichever file was created first.
 // - A stretch of replies is credited to the kind of file the next edit in the same record lands in: product code,
-//   docs and records, rules and config, or temp files. Whatever follows the last edit is 「No file changes」.
+//   docs and records, rules and config, or temp files. Whatever follows the last edit is `UsageCat.none`.
 // - A session belongs to: the project on its task card, when that is a repo name > the repo it was started in
 //   > the repo it edited most > what the card says anyway > `未归属` (unassigned). Subagent records count toward their parent.
 //   A folder in no repo counts as its first-level folder under the projects folder (Paths.dev).
@@ -34,7 +34,7 @@ enum UsageCat: Int, CaseIterable, Identifiable, Codable {
          L("讨论、调研、等你回话，之后没有再改文件")][rawValue]
     }
     /// Stack order bottom-up is code, docs, rules, temp, none. Blue for the work that ships, a grey for records (close
-    /// to the one of Process & records elsewhere in the app), aqua and yellow for the two side channels, a pale neutral
+    /// to the one of Process & records elsewhere in the app), aqua and yellow for the two side channels, a darker grey
     /// for talk with no edit after it. The three hues stay apart for people with the common kinds of colour blindness;
     /// blue and violet do not, so violet is not used.
     var color: Color {
@@ -101,28 +101,35 @@ struct Placed: Codable {
 /// What one record file has contributed so far, and how far it has been read.
 struct FileUse: Codable {
     var size: UInt64 = 0
-    let ino: UInt64
+    var ino: UInt64
+    /// Set when the record shrank or was replaced, and so is read again from its start: the time of the newest reply or
+    /// edit counted before that. What its lines up to then say was counted already.
+    var known: Double?
     var sid: String
     var sub: Bool
     var cwd: String?
     var ask: String?
     var askLines = 0
     var replies = 0
-    var edits = 0
-    var first: Double?
     var last: Double?
     var lastReply: Double?                          // the newest reply's time, for the minutes between two replies
+    var lastEdit: Double?                           // the newest edit's time
     var days: [String: DayUse] = [:]
     var writes: [String: Int] = [:]                 // project → edits (temp files left out)
-    var catWrites: [Int] = Array(repeating: 0, count: UsageCat.allCases.count)
-    var pendingDays: [String] = []                  // days holding 「No file changes」 tokens since the last edit
+    var pendingDays: [String] = []                  // days holding `.none` tokens since the last edit
     var tailIds: [UInt64] = []                      // the last replies, in order …
     var tailPlaced: [Placed] = []                   // … and where each was counted
 }
 
 struct UsageState: Codable {
-    /// Bump whenever a counting or sorting rule changes: an older cache is then thrown away and everything recounted.
-    static let current = 8
+    /// Raise it when a counting or sorting rule changes for records already counted, or the cache changes shape so that
+    /// one on disk no longer reads. A recount only finds the records still on disk, and Claude Code deletes old ones, so
+    /// the counts are redone only then. An optional key that only steers how a record is read later needs no new number:
+    /// the counts already kept stay right.
+    static let current = 9
+    /// The version before, whose counts follow the same rules: with no usable cache of its own, this version counts on from
+    /// that one. It is only read, so a build of that version finds it as it left it.
+    static let takesOver = 8
     var version = UsageState.current
     var stamp = UUID().uuidString
     var files: [String: FileUse] = [:]
@@ -157,8 +164,8 @@ struct SessionUse: Identifiable {
         default: return project
         }
     }
-    /// `rule` the way the Allowance page says it under the project: 「By task card」 and so on. `rule` itself stays the stored
-    /// code, the same in every language.
+    /// `rule` in the words the Allowance page uses under the project. `rule` itself stays the stored code, the same in
+    /// every language.
     var ruleText: String {
         switch rule {
         case "任务卡": return L("按任务卡")  // not UI text: code for how the session was assigned
@@ -167,7 +174,7 @@ struct SessionUse: Identifiable {
         default: return L("按无从判断")
         }
     }
-    /// The rule alone, for 「so the project was assigned by: …」.
+    /// The rule alone, for the line saying how the project was assigned.
     var ruleWord: String {
         switch rule {
         case "任务卡": return L("任务卡")  // not UI text: code for how the session was assigned
@@ -181,8 +188,6 @@ struct SessionUse: Identifiable {
     var days: [String: DayUse] = [:]
     var subagents = 0
     var replies = 0
-    var edits = 0
-    var first: Date?
     var last: Date?
 
     func use(in keys: Set<String>) -> DayUse { days.reduce(DayUse()) { keys.contains($1.key) ? $0 + $1.value : $0 } }
@@ -190,8 +195,8 @@ struct SessionUse: Identifiable {
 
 struct UsageSnapshot {
     let sessions: [SessionUse]
-    /// Conversations' records in which the AI answered and no answer could be read (`UsageScanner.answersUnread`):
-    /// the record format may have changed. Normally there are none, so any count here is a real warning.
+    /// Conversations' records in which the AI answered and no answer could be read (`UsageScanner.answersUnread`).
+    /// Any count here is a warning: the record format may have changed.
     let unrecognized: Int
     let at: Date
     let files: Int
@@ -211,13 +216,13 @@ final class UsageScanner {
     static let ruleRepos = Paths.names(.ruleRepos)
     static let keepTail = 16
     /// Lines read between two autorelease drains. Path and JSON helpers hand back autoreleased objects, and a pass runs
-    /// as one block on a background queue: without a drain a first count of every record (no cache yet, or a new cache
-    /// version) keeps all of them until the pass ends, far more memory than the records themselves.
+    /// as one block on a background queue: without a drain they all stay until the pass ends, which for a first count is
+    /// every record.
     static let linesPerPool = 2000
-    /// How far into a record its first reply is looked for (`answersUnread`), in bytes: far more than what Claude Code
-    /// writes before one, and a very long record in a format not known here is not read through again on every count.
+    /// How far into a record its first reply is looked for (`answersUnread`), in bytes: enough for what Claude Code writes
+    /// before one, while a very long record in a format not known here is not read through again on every count.
     static let openingAtMost = 16 << 20
-    /// How far back each conversation's tokens are kept by minute: the 「Now」 card shows the last hour of it.
+    /// How far back each conversation's tokens are kept by minute: the now card (UsageNowCard) shows the last hour of it.
     static let recentMinutes = 120
     /// Two replies of one record file at most this far apart: the AI was at work in every minute between them
     /// (running a tool, reading files). Further apart, only each reply's own minute counts.
@@ -233,43 +238,48 @@ final class UsageScanner {
     private var quarter = (n: -1, day: "", minute: 0)
     private var projectByDir: [String: String?] = [:]
     private var cardProject: [String: (mtime: Double, project: String?, title: String?)] = [:]
+    /// Records that gave no tokens, by path: the size each was opened at and what `answersUnread` said. Opened again
+    /// once it has been read further.
+    private var looked: [String: (size: UInt64, unread: Bool)] = [:]
 
-    init(root: String, cacheDir: String?) {
+    init(root: String, cacheDir: String?, olderCacheDir: String? = nil) {
         self.root = root
         self.cacheDir = cacheDir
-        load()
+        if let cacheDir, load(cacheDir, version: UsageState.current) { return }
+        if let olderCacheDir, load(olderCacheDir, version: UsageState.takesOver) { state.version = UsageState.current }
     }
 
     // MARK: cache
 
-    private var statePath: String? { cacheDir.map { $0 + "/state.json" } }
-    private var seenPath: String? { cacheDir.map { $0 + "/seen.bin" } }
+    private static func statePath(_ dir: String) -> String { dir + "/state.json" }
+    private static func seenPath(_ dir: String) -> String { dir + "/seen.bin" }
 
-    private func load() {
-        guard let sp = statePath, let bp = seenPath,
-              let d = FileManager.default.contents(atPath: sp),
-              let st = try? JSONDecoder().decode(UsageState.self, from: d), st.version == UsageState().version,
-              let b = FileManager.default.contents(atPath: bp), b.count >= 36,
-              String(data: b.prefix(36), encoding: .utf8) == st.stamp else { return }
+    /// Takes up the counts kept in a cache folder; false, and nothing taken, when it holds none of that version.
+    private func load(_ dir: String, version: Int) -> Bool {
+        guard let d = FileManager.default.contents(atPath: Self.statePath(dir)),
+              let st = try? JSONDecoder().decode(UsageState.self, from: d), st.version == version,
+              let b = FileManager.default.contents(atPath: Self.seenPath(dir)), b.count >= 36,
+              String(data: b.prefix(36), encoding: .utf8) == st.stamp else { return false }
         let n = (b.count - 36) / 8
         var s = Set<UInt64>(minimumCapacity: n)
         b.withUnsafeBytes { raw in
             for k in 0..<n { s.insert(raw.loadUnaligned(fromByteOffset: 36 + k * 8, as: UInt64.self)) }
         }
         state = st; seen = s
+        return true
     }
 
-    /// The two files are written together under one stamp; a mismatch on load means a full recount.
+    /// The two files are written together under one stamp; when they do not match on load, the cache is not used.
     func save() {
-        guard let dir = cacheDir, let sp = statePath, let bp = seenPath else { return }
+        guard let dir = cacheDir else { return }
         try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
         state.stamp = UUID().uuidString
         guard let js = try? JSONEncoder().encode(state) else { return }
         var b = Data(state.stamp.utf8)
         b.reserveCapacity(36 + seen.count * 8)
         for h in seen { withUnsafeBytes(of: h) { b.append(contentsOf: $0) } }
-        try? b.write(to: URL(fileURLWithPath: bp), options: .atomic)
-        try? js.write(to: URL(fileURLWithPath: sp), options: .atomic)
+        try? b.write(to: URL(fileURLWithPath: Self.seenPath(dir)), options: .atomic)
+        try? js.write(to: URL(fileURLWithPath: Self.statePath(dir)), options: .atomic)
     }
 
     // MARK: listing
@@ -306,9 +316,12 @@ final class UsageScanner {
     @discardableResult
     func pass(progress: (Int, Int) -> Void) -> Pass {
         var recs = list()
-        // A file that shrank or was replaced invalidates the machine-wide dedupe: count everything again.
-        if recs.contains(where: { r in state.files[r.path].map { $0.ino != r.ino || r.size < $0.size } ?? false }) {
-            state = UsageState(); seen = []
+        // A file that shrank or was replaced is read again from its start. What it has counted stays, the replies it no
+        // longer holds included, and only what is new in it is added.
+        for r in recs {
+            guard var f = state.files[r.path], f.ino != r.ino || r.size < f.size else { continue }
+            f.ino = r.ino; f.size = 0; f.known = [f.lastReply, f.lastEdit].compactMap { $0 }.max()
+            state.files[r.path] = f
         }
         // Oldest file first, so a copied reply is credited to the record it was first written in.
         recs.sort { $0.born != $1.born ? $0.born < $1.born : $0.path < $1.path }
@@ -422,7 +435,12 @@ final class UsageScanner {
             if Pat.createFP.at(b, v, e) { pathAt = v + Pat.createFP.count }
             else if Pat.updateFP.at(b, v, e) { pathAt = v + Pat.updateFP.count }
             else if Pat.editFP.at(b, v, e), Pat.structuredPatch.find(b, v, e) != nil { pathAt = v + Pat.editFP.count }
-            if let a = pathAt, let path = Self.string(b, a, e), !path.isEmpty { edit(path, &f, &placed, &pendingIds) }
+            guard let a = pathAt, let path = Self.string(b, a, e), !path.isEmpty else { return }
+            let ts = Self.time(b, s, e)
+            // In a record read again, an edit can only be told by its time; one without a time is taken as counted before.
+            if let k = f.known, (ts ?? k) <= k { return }
+            if let ts { f.lastEdit = max(f.lastEdit ?? ts, ts) }
+            edit(path, &f, &placed, &pendingIds)
             return
         }
 
@@ -452,12 +470,15 @@ final class UsageScanner {
             return
         }
         if let h, seen.contains(h) {
-            placed[h] = Placed(t: t, day: "", cat: 0, foreign: true); order.append(h)
+            // In a record read again these are its own earlier replies, which would push the last ones out of the tail.
+            if f.known == nil { placed[h] = Placed(t: t, day: "", cat: 0, foreign: true); order.append(h) }
             return
         }
         // The message object opens near the start of a reply line, so the line's own
         // timestamp is the first one after the usage object.
         let ts = Self.time(b, uEnd, e) ?? Self.time(b, s, e)
+        // A reply with an id was looked up above; one without can only be told by its time.
+        if h == nil, let k = f.known, (ts ?? k) <= k { return }
         let day = ts.map(Self.dayKey) ?? "unknown"
         let model = Self.model(b, s, e, mid)
         f.days[day, default: DayUse()].cat[UsageCat.none.rawValue] += t
@@ -467,7 +488,7 @@ final class UsageScanner {
         f.replies += 1
         var minute = 0
         if let ts {
-            f.first = min(f.first ?? ts, ts); f.last = max(f.last ?? ts, ts)
+            f.last = max(f.last ?? ts, ts)
             mark(ts, after: f.lastReply)
             if f.lastReply.map({ ts > $0 }) ?? true { f.lastReply = ts }
             let mi = Int(ts / 60)
@@ -508,8 +529,6 @@ final class UsageScanner {
 
     private func edit(_ path: String, _ f: inout FileUse, _ placed: inout [UInt64: Placed], _ pendingIds: inout [UInt64]) {
         let c = UsageCat.of(path: path)
-        f.edits += 1
-        f.catWrites[c.rawValue] += 1
         if c != .temp, let p = project(ofPath: path) { f.writes[p, default: 0] += 1 }
         let none = UsageCat.none.rawValue
         for d in f.pendingDays {
@@ -594,8 +613,6 @@ final class UsageScanner {
                 if let a = f.ask { ask[f.sid] = a }
             }
             s.replies += f.replies
-            s.edits += f.edits
-            if let a = f.first { s.first = min(s.first ?? Date(timeIntervalSince1970: a), Date(timeIntervalSince1970: a)) }
             if let z = f.last { s.last = max(s.last ?? Date(timeIntervalSince1970: z), Date(timeIntervalSince1970: z)) }
             for (k, v) in f.writes { writes[f.sid, default: [:]][k, default: 0] += v }
             bySid[f.sid] = s
@@ -617,7 +634,11 @@ final class UsageScanner {
         }
         // Only a record that gave no tokens at all is opened again to see why.
         let odd = state.files.filter { path, f in
-            !f.sub && f.days.values.allSatisfy { $0.total == 0 } && answersUnread(path, upTo: f.size)
+            guard !f.sub, f.days.values.allSatisfy({ $0.total == 0 }) else { return false }
+            if let l = looked[path], l.size == f.size { return l.unread }
+            let unread = autoreleasepool { answersUnread(path, upTo: f.size) }
+            looked[path] = (f.size, unread)
+            return unread
         }.count
         return UsageSnapshot(sessions: Array(bySid.values), unrecognized: odd, at: Date(), files: p.files, bytes: p.bytes,
                              active: state.active, recent: state.recent)
@@ -752,8 +773,8 @@ final class UsageScanner {
     static let shared = UsageStore()
 
     var snap: UsageSnapshot?
-    /// When the records were last looked at. Only the 「As of」 words read it, so a look that found nothing new changes
-    /// those words and not the page.
+    /// When the records were last looked at. Only the line saying when the counts are from reads it, so a look that
+    /// found nothing new changes those words and not the page.
     var checkedAt: Date?
     var progress: (done: Int, total: Int)?
     // Page state kept here so it survives switching pages.
@@ -780,7 +801,7 @@ final class UsageScanner {
     /// windows had reset at that look. Set only when something on the card would read differently.
     var claude: [ClaudeQuota] = []
     var claudeResets: [ClaudeQuota.Resets] = []
-    /// Per account, 「照现在的速度，…用完」 as worked out at that look; nil where there is nothing to work it from.
+    /// Per account, the pace words as worked out at that look; nil where there is nothing to work it from.
     var claudePace: [String?] = []
     /// Whether a notification goes out as an account's week passes 80% and 95% (the switch on the Claude card).
     var claudeNotify = Notify.quotaOn
@@ -818,8 +839,9 @@ final class UsageScanner {
 
     /// One folder per cache version (usage-<version>), so two builds with different cache versions can share one data folder
     /// without either overwriting the other's cache in a shape it cannot read. Folders of other cache versions are left
-    /// as they are; nothing reads them.
+    /// as they are; only the one before is read (`UsageState.takesOver`).
     static let cacheDir = Paths.data + "/cache/usage-\(UsageState.current)"
+    static let olderCacheDir = Paths.data + "/cache/usage-\(UsageState.takesOver)"
     /// Codex's cache, one folder per its own cache version, beside Claude's.
     static let codexCacheDir = Paths.data + "/cache/usage-codex-\(CodexUsageState.current)"
 
@@ -835,7 +857,7 @@ final class UsageScanner {
         running = true
         queue.async { [weak self] in
             guard let self else { return }
-            let sc = self.scanner ?? UsageScanner(root: Paths.projects, cacheDir: Self.cacheDir)
+            let sc = self.scanner ?? UsageScanner(root: Paths.projects, cacheDir: Self.cacheDir, olderCacheDir: Self.olderCacheDir)
             self.scanner = sc
             let p = sc.pass { done, total in
                 if total > 50 { DispatchQueue.main.async { self.progress = (done, total) } }
@@ -937,7 +959,7 @@ final class UsageScanner {
         }
     }
 
-    /// Each account's 「照现在的速度」 words at this look, from its newest numbers and the looks before them.
+    /// Each account's pace words at this look, from its newest numbers and the looks before them.
     private func pace(_ qs: [ClaudeQuota], resets: [ClaudeQuota.Resets], now: Date) -> [String?] {
         qs.indices.map { i in
             let q = qs[i]

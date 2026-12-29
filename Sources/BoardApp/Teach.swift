@@ -54,9 +54,8 @@ import SwiftUI
     /// profiles folder, for the folders that are there. One entry per file, however many accounts share it.
     nonisolated static func files() -> [(shown: String, real: String)] {
         let fm = FileManager.default
-        let root = Paths.profiles
         var dirs = [Paths.home + "/.claude"]
-        if let root, let names = try? fm.contentsOfDirectory(atPath: root) {
+        if let root = Paths.profiles, let names = try? fm.contentsOfDirectory(atPath: root) {
             dirs += names.sorted().filter { !$0.hasPrefix(".") }.map { root + "/\($0)/.claude" }
         }
         var seen = Set<String>(), out: [(String, String)] = []

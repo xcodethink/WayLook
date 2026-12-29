@@ -11,7 +11,7 @@ import AppKit
 //
 // Two traps:
 //   1. A ScrollView accepts any height it is offered, and the panel keeps the height it opened with, so rows that
-//      arrive later would be squeezed into nothing (a 「Working 3」 with no rows under it). CappedHeight asks for the
+//      arrive later would be squeezed into nothing (a group heading with no rows under it). CappedHeight asks for the
 //      rows' own height and cannot be squeezed.
 //   2. A preferred colour scheme does not reach the window macOS makes for a menu bar item, so the panel would be
 //      light while the rest of the app is dark. PanelWindowLook sets that window's appearance itself.
@@ -302,7 +302,7 @@ struct BarWorkingRow: View {
         .help(L("看这个会话的任务卡"))
     }
 
-    /// What its hands are on. AIs describe their commands in English; those are translated on this Mac, like commit titles.
+    /// What its hands are on. A command's description goes through the same translation as commit titles (CommitZh).
     private var doing: String {
         guard let a = s.current else { return L("在想下一步") }
         return a.path != nil || a.object.isEmpty ? a.text : a.verb + " " + CommitZh.shared.text(a.object)
@@ -383,7 +383,7 @@ struct StepTrack: View {
 }
 
 /// On the app's shared beat a packet of light runs along the finished steps and lights up the current one, then it
-/// is dark until the next beat: the same sign for 「Working」 as on the structure page, at the same small cost.
+/// is dark until the next beat: the same sign for a working session as on the structure page, at the same small cost.
 struct StepLight: NSViewRepresentable {
     let total: Int, at: Int, gap: CGFloat
     func makeNSView(context: Context) -> V { V() }
@@ -475,7 +475,7 @@ struct BarAsk: Identifiable {
         } else if drafts.count > 1 {
             out.append(BarAsk(id: "draft", repo: nil, name: L("\(drafts.count) 个项目的计划等你定版"), lines: [drafts.map(\.name).joined(separator: L("、"))], count: drafts.count))
         }
-        // The names come with the row: reading them out of its sentence would lose them in English.
+        // The names come with the row: reading them out of its sentence would lose them in a translation.
         if let d = of("noplan").first, !d.names.isEmpty {
             let names = d.names.prefix(6).joined(separator: L("、")) + (d.names.count > 6 ? L(" 等") : "")
             out.append(BarAsk(id: "noplan", repo: nil, name: L("\(d.names.count) 个项目在动，但没写计划"), lines: [names], count: 1))
@@ -620,8 +620,7 @@ private struct BarClaudeQuota: View {
                 }
                 let age = b.age.map { Text("· " + $0).font(.system(size: 12)).foregroundStyle(BP.ink3) }
                 let reset = Text(b.reset).font(.system(size: 12)).foregroundStyle(BP.ink3)
-                // One line when it fits (Chinese does); otherwise when and whose numbers go on a second line, so
-                // nothing is cut off (English is longer).
+                // One line when it fits; otherwise when and whose numbers go on a second line, so nothing is cut off.
                 ViewThatFits(in: .horizontal) {
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
                         head; age; Spacer(minLength: 6); reset

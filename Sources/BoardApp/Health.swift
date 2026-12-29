@@ -1,11 +1,10 @@
 import Foundation
 import AppKit
 
-// The board's own record of how it is doing, so whether it stays well over a long run is read from numbers, not from memory: one line a
-// minute (CPU, memory, the longest the window could not react and whether that came right after a page switch or what
-// the main thread was doing then, whether it was in view, how many AIs were busy), one
-// when it starts and one when it quits, and one each time it lets go of memory. A start without a quit before it means
-// the last run did not end by itself.
+// The board's own record of how it is doing, so whether it stays well over a long run is read from numbers, not from
+// memory: one line a minute (CPU, memory, the longest the window could not react and whether that came right after a
+// page switch or what the main thread was doing then, whether it was in view, how many AIs were busy), one when it
+// starts and one when it quits. A start without a quit before it means the last run did not end by itself.
 // Only the installed app writes; nothing leaves this Mac. `bin/board-health` reads it back in plain words.
 
 @MainActor final class Health {
@@ -19,19 +18,19 @@ import AppKit
     private var term: DispatchSourceSignal?
     private var cpu = 0.0, clock: UInt64 = 0
     /// Whether anybody used the board in this minute: it was the app in front, or the pointer was over one of its windows.
-    /// Looked at every two seconds. Using it costs CPU that leaving it open beside other work does not, and the
-    /// 5 % line is about leaving it open.
+    /// Looked at every two seconds. Using it costs CPU that leaving it open beside other work does not, so each minute
+    /// says which it was.
     private var used = false
     /// Looked at every two seconds as well, so a minute is not judged by its last instant: how many looks there were,
     /// at how many a window could be seen, and the most memory at any of them. (Judged at its last instant, a minute in
-    /// view for 55 seconds and covered at the full minute would count as 「not visible」, and a two-second memory peak at
-    /// launch would never show in a record written once a minute.)
+    /// view for 55 seconds and covered at the full minute would count as not seen, and a short memory peak at launch
+    /// would never show in a record written once a minute.)
     private var looks = 0, seenLooks = 0, peak = 0
     nonisolated(unsafe) private var longest = 0.0, waiting = false
     /// How late the two-second look itself came, at worst, in this minute. It runs off the main thread, so when it is
     /// late too the whole program was not given time (the Mac was asleep or busy, or the system held a hidden app
-    /// back), and a long 「not responding」 in the same minute is not the board being stuck. Without this, such minutes (long, the
-    /// window hidden, almost no CPU) cannot be told apart from a stuck board.
+    /// back), and a long `longest` in the same minute is not the board being stuck. Without this, such minutes (long,
+    /// the window hidden, almost no CPU) cannot be told apart from a stuck board.
     nonisolated(unsafe) private var held = 0.0, lastLook: UInt64 = 0
     private let lock = NSLock()
     /// A late look is put down to opening a page when, within the second before it was sent or while it
@@ -59,7 +58,7 @@ import AppKit
         for f in ((try? FileManager.default.contentsOfDirectory(atPath: Self.dir)) ?? []) where f.range(of: #"^\d{4}-\d{2}-\d{2}\.jsonl$"#, options: .regularExpression) != nil && f < oldest {
             try? FileManager.default.removeItem(atPath: Self.dir + "/" + f)
         }
-        var first: [String: Any] = ["kind": "start", "pid": Int(getpid())]
+        var first: [String: Any] = ["kind": "start"]
         if let last = Self.lastLine(), last["kind"] as? String != "quit", let at = last["at"] as? Double {
             first["unclean"] = true
             first["rebooted"] = at < Date().timeIntervalSince1970 - ProcessInfo.processInfo.systemUptime - 5
@@ -116,7 +115,7 @@ import AppKit
         NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { _ in
             MainActor.assumeIsolated { Health.shared.write(["kind": "quit"], wait: true) }
         }
-        // Being asked to stop (SIGTERM, as an installer sends) ends the app the same way 「Quit」 does.
+        // Being asked to stop (SIGTERM, what kill sends by default) ends the app the same way quitting from the menu does.
         signal(SIGTERM, SIG_IGN)
         let s = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)
         s.setEventHandler { NSApp.terminate(nil) }
@@ -210,15 +209,6 @@ import AppKit
         let at = NSEvent.mouseLocation
         return app.windows.contains { $0.isVisible && $0.frame.height > 60 && $0.occlusionState.contains(.visible) && $0.frame.contains(at) }
     }
-
-    /// The board let go of memory (`AppModel.letGo`): why (「hidden」: no window showed the page for ten minutes;
-    /// 「pressure」: the system is short of memory), and the memory figure before and after.
-    func trimmed(why: String, before: Int) {
-        guard minute != nil else { return }
-        write(["kind": "trim", "why": why, "mb_before": before, "mb_after": Self.megabytes()])
-    }
-
-    static var memoryNow: Int { megabytes() }
 
     /// `wait` for the last line before the app goes: it has to be on disk by then.
     private func write(_ o: [String: Any], wait: Bool = false) {
