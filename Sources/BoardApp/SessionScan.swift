@@ -18,7 +18,8 @@ struct SessionFile {
 /// What the board rereads from disk every two seconds and on every change to a status file: the status files, whether
 /// their processes still run, where each conversation's record is, and Codex's recent rollouts. The plan files' dates,
 /// and whether the closed conversations still have their record, are looked at on every fifth two-second look; the
-/// closed conversations also on every look until the first answer about them has come back.
+/// closed conversations also on every two-second look and status-file event until the first answer about them has
+/// come back.
 ///
 /// The two-second look and the file events run it on `queue`, never on the main thread. With the board out of sight the
 /// system lowers its priority, and on a busy machine these listings and file checks, done on the main thread, can hold

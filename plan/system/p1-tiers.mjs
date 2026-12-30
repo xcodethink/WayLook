@@ -23,8 +23,8 @@ export function p1TierOf(cell) {
   const c = String(cell || "").trim();
   const lead = c.replace(/[*\[\]`]/g, "").slice(0, 60);
   const T = (k) => ({ tier: k, tier_zh: P1_ZH[k] });
-  // "Starts with" skips only symbols and spaces in front: a letter or digit in any script ends the skip, so a cell
-  // that opens with "not yet" in Chinese before RESOLVED is not closed. MITIGAT counts only at the start of a word.
+  // "Starts with" skips only symbols and spaces in front: a letter or number in any script ends the skip, so a cell
+  // that opens with any word or number before RESOLVED is not closed. MITIGAT counts only at the start of a word.
   if (/^[^\p{L}\p{N}]*(CLOSED|RESOLVED|WONTFIX)\b|^[^\p{L}\p{N}]*(已关闭|已关单)/iu.test(lead)) return T("closed");
   if (LEAD_SIGNOFF.test(lead)) return T("signoff");
   if (/RISK[-_ ]?ACCEPT|接受风险/i.test(lead)) return T("accepted");

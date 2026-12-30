@@ -119,10 +119,10 @@ enum Checks {
     }
 
     /// The newest 100 runs however old, and every run of the last 14 days, newest first; nil when an answer was missing
-    /// or not understood. The newest 100 come first, so checks that have not run lately are known too. When those do not
-    /// reach back to `from` below, the rest is asked for by date, in as many parts as it takes: a check that runs once a
-    /// week must not go unseen behind the runs of the busy ones. GitHub gives at most 1,000 runs for one question with a
-    /// branch or a date in it.
+    /// or not understood, or when the runs further back could not be reached. The newest 100 come first, so checks that
+    /// have not run lately are known too. When those do not reach back to `from` below, the rest is asked for by date,
+    /// in as many parts as it takes: a check that runs once a week must not go unseen behind the runs of the busy ones.
+    /// GitHub gives at most 1,000 runs for one question with a branch or a date in it.
     static func runs(_ ask: (_ limit: Int, _ created: String?) -> Data?) -> [Run]? {
         let iso = ISO8601DateFormatter()
         let now = Date()
@@ -325,7 +325,7 @@ struct QualityLines: View {
             case .off?: line(L("没查：设置里「联网查依赖漏洞和自动检查」关着"), AP.ink3)
             case .noGh?: line(L("没查：在 /opt/homebrew/bin 和 /usr/local/bin 里都没找到 gh"), AP.ink3)
             case .notGitHub?: line(L("没查：项目不在 GitHub 上"), AP.ink3)
-            case .failed?: line(L("这次没查到（没联网，或者 gh 没登录）"), AP.amber)
+            case .failed?: line(L("这次没查到（比如没联网、gh 没登录，或者 gh 版本太旧）"), AP.amber)
             case .noBranch?: line(L("没查：现在取出的是一个提交，不在哪条开发线上"), AP.ink3)
             case .untouched?: line(L("这条开发线上还没跑过"), AP.ink3)
             case .result(let o)?:
