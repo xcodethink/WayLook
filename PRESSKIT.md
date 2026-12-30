@@ -26,7 +26,7 @@ AI keeps getting better at writing software. Yet most people can't see what it i
 
 WayLook is a Mac app that works alongside Claude Code and Codex. It reads the code on your computer and draws the whole piece of software as one map; the part the AI is changing lights up. Before work starts, the AI lists up to seven jobs for this version, each spelling out what counts as done. If the AI's task card shows work outside the list, or the AI changes files outside the card's scope, the map turns red, and you decide whether to stop it or add it to the plan. WayLook also records how many tokens Claude Code and Codex use, by day and by project, and shows how much of each Claude and Codex quota is used, and of Grok's if the Grok app is installed.
 
-When the AI should stop or keep going, WayLook drafts the message; nothing goes out until you press Send. Your code, conversations, and usage stay on your Mac. WayLook itself is open source under AGPL-3.0.
+When the AI should stop or keep going, WayLook drafts the message; nothing goes out until you press Send. Your code, conversations, and usage stay on your Mac. WayLook's code is open source under the MIT License.
 
 ## Fact sheet
 
@@ -38,7 +38,7 @@ When the AI should stop or keep going, WayLook drafts the message; nothing goes 
 | Platform | Mac only. Building needs macOS 15.6 or later (for Xcode 26; newer Xcode 26 releases need macOS 26.2 or later); the app is set to run on macOS 14 or later. So far only tested on Apple silicon Macs running macOS 27 |
 | Interface language | Nine: Simplified Chinese (the original), Traditional Chinese, English, Japanese, Korean, Spanish, French, Hindi and Arabic. The other eight are machine translations that no one has checked yet. With Use system setting, it shows Simplified Chinese when the first language in the Mac's list is Simplified or Traditional Chinese (for any region) and English for any other language; a language set for WayLook alone in macOS's Language & Region settings comes first in that list. The others are chosen in Settings. A few places still show Chinese in the other languages, such as task cards |
 | How to get it | No installer yet. Build it from source, or ask Claude Code or Codex to build it with the README's commands. Either way needs Xcode 26 or later |
-| Code | Open source, AGPL-3.0-only, https://github.com/xcodethink/WayLook |
+| Code | Open source, MIT License, https://github.com/xcodethink/WayLook |
 | Data | Your code, conversations, and usage stay on your Mac. WayLook goes online by itself only to check for vulnerable dependencies (`npm audit` / `pnpm audit`) and to fetch a project's GitHub Actions results (`gh run list`) |
 | Website | https://waylook.wayjet.io/en/, in 9 languages |
 
@@ -109,7 +109,7 @@ Not language-specific:
 - Please keep notes such as "illustration" and "numbers are only examples," and don't present the illustrations as the real interface.
 - Don't use them to promote another product, imply a partnership with or endorsement by WayLook, or resell them.
 - You may use the WayLook name and icon to refer to WayLook. Please don't modify them or put them in the name of your own product.
-- The code is licensed separately under AGPL-3.0-only; see [LICENSE](LICENSE).
+- The code is licensed separately under the MIT License; see [LICENSE](LICENSE).
 
 ## Contact us
 

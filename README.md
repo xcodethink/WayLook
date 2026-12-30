@@ -23,7 +23,7 @@
   <img src="https://img.shields.io/badge/build_on-macOS_15.6%2B-black" alt="Build on macOS 15.6 or later">
   <img src="https://img.shields.io/badge/Swift-SwiftUI-F05138" alt="Swift and SwiftUI">
   <img src="https://img.shields.io/badge/telemetry-none-2EA44F" alt="No telemetry">
-  <img src="https://img.shields.io/badge/license-AGPL--3.0-blue" alt="License: AGPL-3.0">
+  <img src="https://img.shields.io/badge/license-MIT-blue" alt="License: MIT">
 </p>
 
 <p align="center">
@@ -288,9 +288,9 @@ To report a security problem, follow [SECURITY.md](SECURITY.md) and report it pr
 
 **The code is open source; the WayLook name and icon are not part of the license**
 
-Copyright (C) 2026 xcodethink
+Copyright (c) 2026 xcodethink
 
-The code is released under the GNU Affero General Public License v3.0 (AGPL-3.0-only). See [LICENSE](LICENSE) for the full text.
+The code is released under the MIT License. See [LICENSE](LICENSE) for the full text.
 
 The WayLook name and icon are not covered by the license. If you publish a modified version, please use a different name and icon.
 

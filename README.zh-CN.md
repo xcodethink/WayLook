@@ -23,7 +23,7 @@
   <img src="https://img.shields.io/badge/编译要-macOS_15.6%2B-black" alt="编译要 macOS 15.6 或更新">
   <img src="https://img.shields.io/badge/Swift-SwiftUI-F05138" alt="Swift 和 SwiftUI">
   <img src="https://img.shields.io/badge/使用数据-不上传-2EA44F" alt="不上传使用数据">
-  <img src="https://img.shields.io/badge/license-AGPL--3.0-blue" alt="协议 AGPL-3.0">
+  <img src="https://img.shields.io/badge/license-MIT-blue" alt="协议 MIT">
 </p>
 
 <p align="center">
@@ -288,9 +288,9 @@ Claude Code 和 Codex 的对话都能看到，两者用的 token 都算。额度
 
 **代码开源，WayLook 的名字和图标不随协议授权**
 
-Copyright (C) 2026 xcodethink
+Copyright (c) 2026 xcodethink
 
-代码按 GNU Affero General Public License v3.0（AGPL-3.0-only）发布，全文见 [LICENSE](LICENSE)。
+代码按 MIT 协议发布，全文见 [LICENSE](LICENSE)。
 
 WayLook 的名字和图标不随协议授权。改过的版本再发布时，请换用别的名字和图标。
 

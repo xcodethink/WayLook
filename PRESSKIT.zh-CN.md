@@ -26,7 +26,7 @@ AI 写软件越来越强，可大多数人看不见它在改什么，看不懂�
 
 WayLook 威路客是一个 Mac 应用，配合 Claude Code 和 Codex 用。它读你电脑上的代码，把整个软件画成一张图，AI 正在改哪一块，哪一块就亮。开工前，由 AI 列出这一版最多 7 件事，每件写清怎样算做完；AI 的任务卡上出现清单以外的活，或改到任务卡范围以外的文件，图上就变红，让它停下还是加进来由你定。它还按天、按项目记下 Claude Code 和 Codex 用了多少 token，并显示 Claude、Codex 的额度各用了几成；装了 Grok 应用的话，还有 Grok 的。
 
-要让 AI 停下或接着改，WayLook 会把话写好，你按了「发送」才交出去。你的代码、对话和用量都留在本机。WayLook 自己的代码按 AGPL-3.0 开源。
+要让 AI 停下或接着改，WayLook 会把话写好，你按了「发送」才交出去。你的代码、对话和用量都留在本机。WayLook 自己的代码按 MIT 协议开源。
 
 ## 基本事实
 
@@ -38,7 +38,7 @@ WayLook 威路客是一个 Mac 应用，配合 Claude Code 和 Codex 用。它�
 | 平台 | 只有 Mac。编译要 macOS 15.6 或更新（Xcode 26 的要求；较新的 Xcode 26 要 macOS 26.2 或更新），编译出来的应用设定的最低系统是 macOS 14；目前只在 macOS 27、Apple 芯片的 Mac 上测过 |
 | 界面语言 | 九种：简体中文（原文）、繁体中文、英文、日文、韩文、西班牙文、法文、印地文、阿拉伯文。另外八种是机器翻译，还没有人校对过。选「跟随系统」时，Mac 首选语言列表里排第一的是简体或繁体中文（哪个地区的都算），就显示简体中文，是其他语言就显示英文；在 macOS 的「语言与地区」设置里单独给 WayLook 设的语言，在这个列表里排第一。另外几种在设置里选。其他语言的界面里还有少数地方是中文，比如任务卡 |
 | 怎么装 | 还没有安装包；可以从源码编译，也可以让 Claude Code 或 Codex 照 README 里的命令替你编译，两种都要 Xcode 26 或更新 |
-| 代码 | 开源，AGPL-3.0-only，https://github.com/xcodethink/WayLook |
+| 代码 | 开源，MIT 协议，https://github.com/xcodethink/WayLook |
 | 数据 | 代码、对话和用量不离开本机；它自己只为两件事联网：查依赖漏洞（`npm audit` / `pnpm audit`），到 GitHub 取项目的自动检查结果（`gh run list`） |
 | 官网 | https://waylook.wayjet.io ，有 9 种语言 |
 
@@ -109,7 +109,7 @@ WayLook 威路客是一个 Mac 应用，配合 Claude Code 和 Codex 用。它�
 - 请保留「示意图」「数字只是举例」这类说明，不要把示意画面说成真实界面。
 - 不能用来宣传别的产品，不能暗示跟 WayLook 有合作或得到认可，不能转卖。
 - WayLook 的名字和图标可以用来指代 WayLook；请不要修改，也不要放进你自己的产品名里。
-- 代码的许可另外按 AGPL-3.0-only，见 [LICENSE](LICENSE)。
+- 代码的许可另外按 MIT 协议，见 [LICENSE](LICENSE)。
 
 ## 联系我们
 

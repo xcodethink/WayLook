@@ -26,9 +26,9 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 <key>CFBundleDisplayName</key><string>WayLook</string>
 <key>CFBundleExecutable</key><string>BoardApp</string>
 <key>CFBundleIconFile</key><string>AppIcon</string>
-<key>NSHumanReadableCopyright</key><string>Copyright © 2026 xcodethink. Code under AGPL-3.0-only; the WayLook name and icon are not licensed.</string>
+<key>NSHumanReadableCopyright</key><string>Copyright © 2026 xcodethink. Code under the MIT License; the WayLook name and icon are not licensed.</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>0.1.1</string>
+<key>CFBundleShortVersionString</key><string>0.1.2</string>
 <key>CFBundleVersion</key><string>1</string>
 <key>CFBundleDevelopmentRegion</key><string>zh_CN</string>
 <key>CFBundleLocalizations</key><array><string>zh-Hans</string><string>en</string><string>zh-Hant</string><string>ja</string><string>ko</string><string>es</string><string>fr</string><string>hi</string><string>ar</string></array>
