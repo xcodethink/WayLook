@@ -14,7 +14,7 @@ resets_at (Unix seconds). This script goes in front of whatever status line comm
    reads. <account> is "default" for ~/.claude, else the name of the account's folder (<name>/.claude, as the app's
    Accounts folder holds them), as the path spells it: a link is not followed, because the app lists the Accounts
    folder by the names in it. That name has to be letters of any language (with their accents and other marks,
-   however they are written), digits, ".", "_" and "-", start with a letter or digit, and not be "default" in any
+   however they are written), numbers, ".", "_" and "-", start with a letter or number, and not be "default" in any
    case, which is the main account's; for any other name nothing is written.
 
 Run as the status line (no arguments), it never prints to stderr and always exits 0: whatever goes wrong here must not
@@ -114,8 +114,8 @@ def account(home: str) -> str:
 
 def usable(name: str) -> bool:
     """Whether a name can be used as the file name: letters of any language with their marks (an accent written as a
-    letter plus a combining mark counts too), digits, ".", "_", "-", up to 64 characters, starting with a letter or
-    digit; and not "default" in any case, the main account's file."""
+    letter plus a combining mark counts too), numbers, ".", "_", "-", up to 64 characters, starting with a letter or
+    number; and not "default" in any case, the main account's file."""
     if not name or len(name) > 64 or not name[0].isalnum() or name.casefold() == "default":
         return False
     return all(c.isalnum() or c in "._-" or unicodedata.category(c).startswith("M") for c in name)

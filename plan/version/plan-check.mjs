@@ -248,7 +248,7 @@ export function checkPlan(plan, opts = {}) {
       const w = it.waiver;
       if (w && (!w.by || !w.source || !w.risk)) add("bad", it.id, "写了豁免，但缺批准人、负责人原话或接受的风险");
       const wr = w ? (Array.isArray(w.rule) ? w.rule : String(w.rule || "").split(/[\s,，、;；]+/)).filter(Boolean) : [];
-      const waived = (key) => w && w.by && w.source && w.risk && wr.includes(key); // compares whole ids, so ids sharing a prefix (X12 and X1) don't waive each other
+      const waived = (key) => w && w.by && w.source && w.risk && wr.includes(key); // compares whole ids, so an id that is the start of another id doesn't waive it
       const breach = (key, text) => waived(key) ? add("warn", it.id, `${text}（负责人批准了豁免：${w.risk}）`) : add("bad", it.id, text);
       // Work only on the current version, and only once it is approved
       if (it.status === "doing") {

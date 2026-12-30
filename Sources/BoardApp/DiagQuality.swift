@@ -118,10 +118,11 @@ enum Checks {
         Calendar.current.startOfDay(for: Date())
     }
 
-    /// The newest 100 runs however old, and every run of the last 14 days, newest first; nil when an answer was missing
-    /// or not understood, or when the runs further back could not be reached. The newest 100 come first, so checks that
-    /// have not run lately are known too. When those do not reach back to `from` below, the rest is asked for by date,
-    /// in as many parts as it takes: a check that runs once a week must not go unseen behind the runs of the busy ones.
+    /// The newest 100 runs however old, and every run of the last 14 days, newest first; nil when the date to ask back
+    /// to could not be worked out, when an answer was missing or not understood, or when the runs further back could not
+    /// be reached. The newest 100 come first, so checks that have not run lately are known too. When those do not reach
+    /// back to `from` below, the rest is asked for by date, in as many parts as it takes: a check that runs once a week
+    /// must not go unseen behind the runs of the busy ones.
     /// GitHub gives at most 1,000 runs for one question with a branch or a date in it.
     static func runs(_ ask: (_ limit: Int, _ created: String?) -> Data?) -> [Run]? {
         let iso = ISO8601DateFormatter()

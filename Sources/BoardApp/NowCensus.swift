@@ -207,8 +207,9 @@ struct TerminalCensus: View {
     }
 }
 
-/// The counts are spaced evenly, not crowded at the end. The names take about four tenths
-/// of the table (never less than 340 pt, so a tab name still fits) and the four counts share the rest, centred.
+/// The counts are spaced evenly, not crowded at the end. The names take about four tenths of the table, at least
+/// 340 pt so a tab name still fits; when that would squeeze the counts below their narrowest widths, the names get
+/// what is left, at least 200 pt. The four counts share the rest, centred.
 struct CensusCols {
     static let indent: CGFloat = 20
     static let pad: CGFloat = 8          // each row's own horizontal padding
@@ -309,10 +310,7 @@ private struct CensusRow: View {
                             // starts with the board's own word, which a cut in the middle eats first. So one line only
                             // when the whole title and these fit; otherwise the title on a line of its own and these
                             // under it, wrapping at a word when even that line is too narrow.
-                            ViewThatFits(in: .horizontal) {
-                                HStack(alignment: .firstTextBaseline, spacing: 7) { title; detail.lineLimit(1).fixedSize() }
-                                VStack(alignment: .leading, spacing: 2) { title; detail.lineLimit(3).fixedSize(horizontal: false, vertical: true) }
-                            }
+                            LineOrStack(spacing: 7, lineSpacing: 2, onBaseline: true) { title; detail.lineLimit(3) }
                         } else {
                             title
                         }

@@ -355,18 +355,9 @@ struct WorkCard: View {
             // The common instructions sit beside the session's progress. When the board's own words there and the menu
             // do not fit on one line, the menu goes under them. A plan item's number counts as theirs; the rest of what
             // the user wrote (a plan reference, the step's name) gives way first and does not count toward that choice.
-            ViewThatFits(in: .horizontal) {
-                HStack(alignment: .bottom, spacing: 10) {
-                    // Ahead of the spacer: the plan item and step name use the room up to the menu before any of it is
-                    // left empty. At equal priority the spacer takes half of what is left and cuts them short.
-                    WorkTags(s: s, card: card).layoutPriority(1)
-                    Spacer(minLength: 0)
-                    SessionSendMenu(s: s)
-                }
-                VStack(alignment: .leading, spacing: 10) {
-                    WorkTags(s: s, card: card)
-                    SessionSendMenu(s: s)
-                }
+            LineOrStack(spacing: 20, lineSpacing: 10, lastAtEnd: true, onBottom: true) {
+                WorkTags(s: s, card: card)
+                SessionSendMenu(s: s)
             }
             if s.busy { ActionTrail(s: s) } else { StoppedNote(s: s, long: long) }
             let touched = m.touched(by: s)
@@ -565,7 +556,7 @@ struct ActionTrail: View {
             ForEach(Array(trail.enumerated()), id: \.offset) { i, a in
                 HStack(spacing: 9) {
                     Color.clear.frame(width: 12, height: 1)
-                    // Older steps are told apart by a dimmer ink; both inks are ≥ 4.5 : 1 on the card.
+                    // Older steps are told apart by a dimmer ink; both inks are meant to stay at least 4.5 : 1 against the card.
                     RollingText(id: a.id, parts: [.init(text: a.verb, ink: .faint), .init(text: "  " + a.object, ink: i == 0 ? .secondary : .faint)],
                                 size: 12, weight: .regular, from: .above)
                 }
@@ -1825,9 +1816,9 @@ struct SideOrTop: Layout {
 
 /// Its views side by side while their ideal widths fit, what the line has left going to them in order, each up to the
 /// width it would take: text left out of its view's ideal width (a plan item, a step's name) is cut rather than
-/// counted. Otherwise one view a line, each offered the container's width. One pass over the views; a ViewThatFits
-/// holding a line and a stack builds them twice. (FlowRow places every view at its ideal width, which never shows
-/// such text at all.)
+/// counted. Otherwise one view a line, each offered the container's width. Each view is built once; a ViewThatFits
+/// holding a line and a stack builds every view twice. (FlowRow places every view at its ideal width, which never
+/// shows such text at all.)
 struct LineOrStack: Layout {
     var spacing: CGFloat
     var lineSpacing: CGFloat
@@ -1835,6 +1826,8 @@ struct LineOrStack: Layout {
     var lastAtEnd = false
     /// On one line, the views on their last text baseline rather than centred.
     var onBaseline = false
+    /// On one line, the views on their bottom edge rather than centred.
+    var onBottom = false
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         arrange(proposal.width, subviews).size
@@ -1865,7 +1858,7 @@ struct LineOrStack: Layout {
             var frames = sizes.indices.map { i -> CGRect in
                 let s = sizes[i]
                 defer { x += s.width + spacing }
-                return CGRect(x: x, y: onBaseline ? top - base[i] : (tallest - s.height) / 2, width: s.width, height: s.height)
+                return CGRect(x: x, y: onBaseline ? top - base[i] : (tallest - s.height) / (onBottom ? 1 : 2), width: s.width, height: s.height)
             }
             var w = max(0, x - spacing)
             if lastAtEnd, let width, frames.count > 1 {
@@ -2003,8 +1996,9 @@ struct MethodNote: View {
 
 // MARK: - Small parts
 
-/// Status mark: filled dot = working, ring = waiting for you. Static on purpose: the only thing that moves on a card
-/// is the spinner next to the current action, so movement always means "this is happening now".
+/// Status mark: filled dot = working, ring = waiting for you. Static on purpose: the only animation that keeps running on
+/// a card is the spinner next to the current action (a new action rolls in once and stops; the time beside it only
+/// changes its digits), so ongoing motion always means "this is happening now".
 struct PulseDot: View {
     let busy: Bool
     var size: CGFloat = 8

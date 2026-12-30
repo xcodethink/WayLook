@@ -98,7 +98,7 @@ struct DepsCheckToggle: View {
             Toggle(L("联网查依赖漏洞和自动检查"), isOn: Binding(get: { !off }, set: { off = !$0 }))
             Text(L("只把依赖清单（package.json 里的名字、版本、各类依赖、workspaces 和 overrides，加上锁文件）发给 npm 漏洞库，不发代码。打开项目的「系统结构」页时自动查，每个项目每天最多一次；点那里的「现在检查」会马上再查一次。关掉以后，这两项都不再联网。"))
                 .font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            Text(L("这个开关也管自动检查：项目里有 .github/workflows 的，用这台电脑上的 gh 问 GitHub 这条开发线上每项检查最近一次的结果，只问仓库名和分支；要往前找更早的结果时，还会带一段时间范围。不发代码。打开 WayLook 后第一次看某个项目的「系统结构」页时问一次，之后每个项目每小时最多一次；点那里的「现在检查」会马上再问。"))
+            Text(L("这个开关也管自动检查：项目里有 .github/workflows 的，用这台电脑上的 gh 问 GitHub 这条开发线上每项检查最近一次的结果，只问仓库名和分支；要往前找更早的结果时，还会带一段时间范围。不发代码。打开 WayLook 后第一次看某个项目的「系统结构」页时查一次，之后每个项目每小时最多一次；点那里的「现在检查」会马上再查。"))
                 .font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
     }

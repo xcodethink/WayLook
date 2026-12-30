@@ -333,9 +333,12 @@ enum DiagScan {
     var expanded: Set<String> = []
 
     @ObservationIgnored private var watcher: FSWatcher?
-    @ObservationIgnored private let queue: OperationQueue = {
+    /// Two lanes, one job at a time in each: the lines under the title do not wait for the scans, which can take long.
+    @ObservationIgnored private let scans = lane()
+    @ObservationIgnored private let lines = lane()
+    private static func lane() -> OperationQueue {
         let q = OperationQueue(); q.maxConcurrentOperationCount = 1; q.qualityOfService = .utility; return q
-    }()
+    }
 
     private func file(_ r: String) -> String { Diag.cacheDir + "/" + r.replacingOccurrences(of: "/", with: "_") + ".json" }
     func isRunning(_ r: String) -> Bool { running.contains(r + "|deps") || running.contains(r + "|secrets") || running.contains(r + "|quality") }
@@ -346,7 +349,8 @@ enum DiagScan {
         findings[name] = d.flatMap { try? JSONDecoder().decode(File.self, from: $0) }?.findings ?? []
     }
 
-    /// Called when the project's page shows. `stamp` changes with the commit and with what AI sessions write.
+    /// Called when the diagnostics panel on a project's System map tab shows, again whenever `stamp` changes (it changes
+    /// with the commit and with what AI sessions write), and with `force` from the check-now button.
     func ensure(_ r: RepoState, stamp: String, force: Bool = false) {
         let name = r.name, path = r.path
         if watcher == nil {
@@ -372,23 +376,29 @@ enum DiagScan {
         readQuality(name, path, askChecks: was == nil || was == .off || Diag.checksDue(force: force, tried: quality[name]?.checksTried))
     }
 
-    /// The serious-problem list and git status each time; GitHub only when `askChecks` (otherwise the last answer stays).
+    /// The serious-problem list and git status each time, shown before GitHub is asked; GitHub only when `askChecks`
+    /// (otherwise the last answer stays).
     private func readQuality(_ name: String, _ path: String, askChecks: Bool) {
         let key = name + "|quality"
         guard running.insert(key).inserted else { return }
         if askChecks { quality[name, default: DiagQuality()].checksTried = Date() }
-        queue.addOperation { [weak self] in
+        lines.addOperation { [weak self] in
             let serious = Serious.read(path), dirty = Uncommitted.count(path)
-            let checks = askChecks ? Checks.ask(path) : nil
+            DispatchQueue.main.async {
+                guard let self else { return }
+                var q = self.quality[name] ?? DiagQuality()
+                q.serious = serious; q.dirty = dirty; q.dirtyFailed = dirty == nil
+                self.quality[name] = q
+                if !askChecks { self.running.remove(key) }
+            }
+            guard askChecks else { return }
+            let checks = Checks.ask(path)
             DispatchQueue.main.async {
                 guard let self else { return }
                 self.running.remove(key)
                 var q = self.quality[name] ?? DiagQuality()
-                q.serious = serious; q.dirty = dirty; q.dirtyFailed = dirty == nil
-                if let checks {
-                    q.checks = checks
-                    if checks.answered { q.checksAt = Date() }
-                }
+                q.checks = checks
+                if checks.answered { q.checksAt = Date() }
                 self.quality[name] = q
             }
         }
@@ -397,7 +407,7 @@ enum DiagScan {
     private func start(_ name: String, _ what: String, _ work: @escaping (inout DiagCache) -> Void) {
         let key = name + "|" + what
         guard running.insert(key).inserted else { return }
-        queue.addOperation { [weak self] in
+        scans.addOperation { [weak self] in
             var x = DiagCache()
             work(&x)
             DispatchQueue.main.async {
