@@ -82,7 +82,8 @@ enum Checks {
         var kind: Kind
         var names: [String]         // the checks counted: run in the last 14 days, or (stale) the ones there are
         var failed: [String]
-        var newest: String          // yyyy-MM-dd, local
+        var newest: String          // the day of the last run counted: yyyy-MM-dd, local
+        var failedOn: String        // the same for the failed ones alone; empty when none failed
         var onHead: Bool            // one of the counted runs was on the commit checked out now
     }
     enum State: Equatable {
@@ -113,11 +114,39 @@ enum Checks {
         return String(u[r])
     }
 
-    /// gh's answer → the newest finished run of each check. Of those, the ones in the last 14 days stand for now:
-    /// any failed → failed, all passed → passed; when none is that recent, the checks have not run lately.
-    static func summarize(_ d: Data, head: String) -> State {
-        let today = Calendar.current.startOfDay(for: Date())
-        guard let runs = try? JSONDecoder().decode([Run].self, from: d) else { return .failed }
+    private static var today: Date {
+        Calendar.current.startOfDay(for: Date())
+    }
+
+    /// The newest 100 runs however old, and every run of the last 14 days, newest first; nil when an answer was missing
+    /// or not understood. The newest 100 come first, so checks that have not run lately are known too. When those do not
+    /// reach back to `from` below, the rest is asked for by date, in as many parts as it takes: a check that runs once a
+    /// week must not go unseen behind the runs of the busy ones. GitHub gives at most 1,000 runs for one question with a
+    /// branch or a date in it.
+    static func runs(_ ask: (_ limit: Int, _ created: String?) -> Data?) -> [Run]? {
+        let iso = ISO8601DateFormatter()
+        let now = Date()
+        // Asked from midnight UTC, 15 days before the UTC date of now. That depends on the UTC clock alone, so the
+        // question says nothing of this Mac's time zone, and in every time zone it is no later than the start of the
+        // 14 days that `summarize` counts in this Mac's time zone.
+        var utc = Calendar(identifier: .gregorian)
+        utc.timeZone = .gmt
+        guard let from = utc.date(byAdding: .day, value: -(recentDays + 1), to: utc.startOfDay(for: now)) else { return nil }
+        var all: [Run] = [], limit = 100, created: String?
+        while true {
+            guard let part = ask(limit, created).flatMap({ try? JSONDecoder().decode([Run].self, from: $0) }) else { return nil }
+            all += part
+            guard part.count == limit, let last = part.last?.createdAt, let t = iso.date(from: last), t >= from else { return all }
+            let next = "\(iso.string(from: from))..\(last)"
+            guard next != created else { return nil }   // no further back than before: the rest cannot be reached
+            limit = 1000; created = next
+        }
+    }
+
+    /// The newest finished run of each check. Of those, the ones in the last 14 days stand for now: any failed → failed,
+    /// all passed → passed; when none is that recent, the checks have not run lately. `runs`: newest first.
+    static func summarize(_ runs: [Run], head: String) -> State {
+        let today = today
         var latest: [String: Run] = [:], order: [String] = []
         for r in runs where r.status == "completed" && !skipped.contains(r.conclusion ?? "") && latest[r.workflowName] == nil {
             latest[r.workflowName] = r; order.append(r.workflowName)
@@ -133,9 +162,9 @@ enum Checks {
         let recent = all.filter { age($0.day) <= recentDays }
         guard !all.isEmpty else { return .untouched }
         let counted = recent.isEmpty ? all : recent
-        let failed = recent.filter { !$0.ok }.map(\.name)
-        return .result(Outcome(kind: recent.isEmpty ? .stale : failed.isEmpty ? .pass : .fail, names: counted.map(\.name), failed: failed,
-                               newest: counted.map(\.day).max() ?? "", onHead: recent.contains { $0.sha == head }))
+        let failed = recent.filter { !$0.ok }
+        return .result(Outcome(kind: recent.isEmpty ? .stale : failed.isEmpty ? .pass : .fail, names: counted.map(\.name), failed: failed.map(\.name),
+                               newest: counted.map(\.day).max() ?? "", failedOn: failed.map(\.day).max() ?? "", onHead: recent.contains { $0.sha == head }))
     }
 
     /// Not for the main thread. Goes online only when the project has checks and the switch is on.
@@ -148,10 +177,15 @@ enum Checks {
         let branch = (Shell.run(git, ["-C", repo, "rev-parse", "--abbrev-ref", "HEAD"]) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         let head = (Shell.run(git, ["-C", repo, "rev-parse", "HEAD"]) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         guard !branch.isEmpty, branch != "HEAD" else { return .noBranch }
-        let r = Command.run(gh, ["run", "list", "-R", s, "--branch", branch, "--limit", "100", "--json", "workflowName,conclusion,status,createdAt,headSha"],
-                            env: ["GH_PROMPT_DISABLED": "1", "GH_NO_UPDATE_NOTIFIER": "1"], timeout: 25)
-        guard case .done(0, let out) = r else { return .failed }
-        return summarize(out, head: head)
+        let found = runs { limit, created in
+            let r = Command.run(gh, ["run", "list", "-R", s, "--branch", branch, "--limit", "\(limit)", "--json", "workflowName,conclusion,status,createdAt,headSha"]
+                                + (created.map { ["--created", $0] } ?? []),
+                                env: ["GH_PROMPT_DISABLED": "1", "GH_NO_UPDATE_NOTIFIER": "1"], timeout: created == nil ? 25 : 90)
+            guard case .done(0, let out) = r else { return nil }
+            return out
+        }
+        guard let found else { return .failed }
+        return summarize(found, head: head)
     }
 }
 
@@ -297,7 +331,7 @@ struct QualityLines: View {
             case .result(let o)?:
                 switch o.kind {
                 case .pass: line(L("最近一次都过了（\(num(o.names.count)) 项 · \(o.newest)）"), AP.live, strong: true)
-                case .fail: line(L("没过：\(o.failed.joined(separator: L("、")))（\(o.newest)）"), AP.bad, strong: true)
+                case .fail: line(L("没过：\(o.failed.joined(separator: L("、")))（\(o.failedOn)）"), AP.bad, strong: true)
                 case .stale: line(L("最近 \(num(Checks.recentDays)) 天没跑过（上次 \(o.newest)）"), AP.amber)
                 }
                 if o.kind != .stale && !o.onHead { note(L("还不是现在这次提交的结果")) }

@@ -3,10 +3,11 @@ import SwiftUI
 
 // MARK: - Codex sessions in Now
 //
-// Read-only. Reads only rollout files under ~/.codex/sessions and the thread names in ~/.codex/session_index.jsonl.
-// Never opens any other file there, the login file included. The first record of every rollout (session_meta) carries
-// account ids: those lines are dropped before any JSON parsing. The one look inside them is a search of the line, as
-// text, for a single constant (`"originator":"codex_exec"`, see isExec); only whether it was there is kept.
+// Read-only. This part (what Now shows of Codex) reads only rollout files under ~/.codex/sessions and the thread names
+// in ~/.codex/session_index.jsonl, and opens no other file there, the login file included. The first record of every
+// rollout (session_meta) carries account ids: here those lines are dropped before any JSON parsing. The one look inside
+// them is a search of the line, as text, for a single constant (`"originator":"codex_exec"`, see isExec); only whether
+// it was there is kept. What the Allowance page reads of Codex is in CodexUsage.swift and CodexQuota.swift.
 //
 // Codex has no one-process-per-session (the VS Code extension and the ChatGPT app each run one server that hosts many
 // threads), so whether a session is still there is judged from its rollout file, and the page says so:
@@ -46,7 +47,7 @@ enum Codex {
     }
 
     /// True when the line may be a session_meta record. Errs on the side of dropping: rollout lines start
-    /// {"timestamp":"…","ordinal":N,"type":"…" (the record's own type sits within the first 60 bytes), so any
+    /// {"timestamp":"…","ordinal":N,"type":"…" (the record's own type comes right after its time and ordinal), so any
     /// "session_meta" in the first 256 bytes drops the line, however it is spaced; a line whose head has no "type"
     /// at all is in a layout this code does not know, and is dropped if "session_meta" appears anywhere in it.
     private static let metaWord = Data(#""session_meta""#.utf8)
@@ -65,6 +66,8 @@ final class CodexTail {
     private var offset: UInt64
     private var carry = Data()
     private var skipPartialFirstLine: Bool
+    /// Where in the file the lines read here begin; 0 when it was read from the top. What lies before is for LookBack.
+    private(set) var start: UInt64
     var turnOpen = false
     var turnStart: Date?
     var turnEnd: Date?
@@ -82,18 +85,20 @@ final class CodexTail {
         let backfill: UInt64 = 2_000_000    // how much of the end is read at first
         offset = size > backfill ? size - backfill : 0
         skipPartialFirstLine = offset > 0
+        start = offset
     }
 
     func readNew() -> [[String: Any]] {
         guard let h = FileHandle(forReadingAtPath: path) else { return [] }
         defer { try? h.close() }
         let size = (try? h.seekToEnd()) ?? 0
-        if size < offset { offset = 0; carry = Data() }
+        if size < offset { offset = 0; carry = Data(); start = 0 }
         guard size > offset else { return [] }
         try? h.seek(toOffset: offset)
         var data = carry + ((try? h.readToEnd()) ?? Data())
         offset = size
         if skipPartialFirstLine, let nl = data.firstIndex(of: 0x0A) {
+            start += UInt64(data.distance(from: data.startIndex, to: nl) + 1)
             data = Data(data[data.index(after: nl)...])
             skipPartialFirstLine = false
         }
@@ -308,15 +313,21 @@ func codexHeartbeat(_ raw: String) -> (message: String, notify: Bool)? {
     return (tag("message") ?? "", decision != "DONT_NOTIFY" && !decision.isEmpty)
 }
 
-/// The user's own words in a Codex user message: drops the instruction blocks, environment context and image tags
-/// Codex adds around them. Nil when nothing is left.
+/// How the sentence starts that Codex puts into the user's message for an attached picture it could not read.
+private let codexUnreadPicture = "Codex could not read the local image at "
+
+/// The user's own words in a Codex user message: drops the instruction blocks, environment context, image tags and
+/// notes about unreadable pictures Codex adds around them. Empty for a picture without words; nil when nothing is left.
 func codexOwnerText(_ payload: [String: Any]) -> String? {
     guard (payload["role"] as? String) == "user", let content = payload["content"] as? [[String: Any]] else { return nil }
     let texts = content.compactMap { ($0["type"] as? String) == "input_text" ? $0["text"] as? String : nil }
         .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-        .filter { t in !t.isEmpty && !t.hasPrefix("<") && !t.hasPrefix("# AGENTS.md") && !t.hasPrefix("# Files mentioned") }
-    if let t = texts.first { return t }
-    return content.contains(where: { ($0["type"] as? String) == "input_image" }) ? "" : nil
+    let words = texts.filter { t in
+        !t.isEmpty && !t.hasPrefix("<") && !t.hasPrefix("# AGENTS.md") && !t.hasPrefix("# Files mentioned") && !t.hasPrefix(codexUnreadPicture)
+    }
+    if let t = words.first { return t }
+    let picture = content.contains { ($0["type"] as? String) == "input_image" } || texts.contains { $0.hasPrefix(codexUnreadPicture) }
+    return picture ? "" : nil
 }
 
 extension AppModel {
@@ -336,7 +347,8 @@ extension AppModel {
             guard seen.insert(key).inserted else { continue }
             let s = sessions.first { $0.id == key } ?? LiveSession(id: key, pid: 0, sessionId: tid, profile: "Codex")
             if s.entry != Codex.entry { s.entry = Codex.entry }
-            if st.tails[path] == nil {
+            let known = st.tails[path] != nil
+            if !known {
                 let t = CodexTail(path: path)
                 st.tails[path] = t
                 let top = t.head()
@@ -344,6 +356,10 @@ extension AppModel {
                 if !top.tops.isEmpty { s.recentTops = Array((top.tops + s.recentTops).suffix(40)) }
             }
             ingestCodex(s, path: path)
+            if !known, let start = st.tails[path]?.start, start > 0 {
+                let cwd = s.liveCwd ?? s.cwd
+                lookBackForWrites(s) { LookBack.codexWrites(in: path, before: start, session: key, cwd: cwd, now: $0) }
+            }
             // A scheduled run that finished and said not to tell the user is not waiting for anyone.
             if let t = st.tails[path], t.isAutomation, !s.busy, t.heartbeatNotify != true { continue }
             // A one-off run that has finished has nobody to answer to; while it works it shows like any other.
@@ -372,6 +388,26 @@ extension AppModel {
         return repoName(forCwd: Paths.dev + "/" + best)
     }
 
+    /// The tool call in a rollout record, nil for every other kind of record.
+    static func codexCall(_ r: [String: Any]) -> (name: String, input: String)? {
+        guard r["type"] as? String == "response_item", let p = r["payload"] as? [String: Any], let k = p["type"] as? String,
+              k == "custom_tool_call" || k == "function_call" else { return nil }
+        return (p["name"] as? String ?? "?", (p["input"] as? String) ?? (p["arguments"] as? String) ?? "")
+    }
+
+    /// The call as the board lists it: one row for each file a patch changes, one for any other call worth a row.
+    static func codexActions(_ call: (name: String, input: String), id: String, cwd: String, at t: Date) -> [Action] {
+        describeCodex(name: call.name, input: call.input, cwd: cwd).enumerated().map { j, d in
+            Action(id: "\(id)-\(j)", time: t, icon: d.icon, verb: d.verb, object: d.object, path: d.path, act: d.act)
+        }
+    }
+
+    /// What the ids of a record's rows start with. With its ordinal and its time, a record read twice gives the same one;
+    /// without an ordinal, `i` stands in.
+    static func codexRowID(_ session: String, _ r: [String: Any], _ i: Int, _ t: Date) -> String {
+        "\(session)-\((r["ordinal"] as? NSNumber)?.intValue ?? i)-\(t.timeIntervalSince1970)"
+    }
+
     func ingestCodex(_ s: LiveSession, path: String) {
         guard let tail = CodexState.shared.tails[path] else { return }
         let recs = tail.readNew()
@@ -381,7 +417,7 @@ extension AppModel {
             let type = r["type"] as? String
             let p = r["payload"] as? [String: Any] ?? [:]
             let t = (r["timestamp"] as? String).flatMap { Self.iso.date(from: $0) } ?? Date()
-            let rid = "\(s.id)-\((r["ordinal"] as? NSNumber)?.intValue ?? i)-\(t.timeIntervalSince1970)"
+            let rid = Self.codexRowID(s.id, r, i, t)
             switch (type, p["type"] as? String) {
             case ("turn_context", _):
                 if let c = p["cwd"] as? String, !c.isEmpty { cwd = c }
@@ -414,16 +450,11 @@ extension AppModel {
                     acts.append(Action(id: rid, time: t, icon: "person.fill", verb: L("你"), object: oneLine(words.isEmpty ? L("（发了截图）") : words, 90)))
                     if !words.isEmpty { ask = (oneLine(words, 400), t); tops += codexTops(in: words) }
                 }
-            case ("response_item", let k?) where k == "custom_tool_call" || k == "function_call":
-                let name = p["name"] as? String ?? "?"
-                let input = (p["input"] as? String) ?? (p["arguments"] as? String) ?? ""
-                tops += codexTops(in: input)
-                for (j, d) in describeCodex(name: name, input: input, cwd: cwd ?? s.liveCwd ?? s.cwd).enumerated() {
-                    var a = Action(id: "\(rid)-\(j)", time: t, icon: d.icon, verb: d.verb, object: d.object)
-                    a.path = d.path; a.act = d.act
-                    acts.append(a); current = a
-                }
-            default: break
+            default:
+                guard let call = Self.codexCall(r) else { continue }
+                tops += codexTops(in: call.input)
+                let rows = Self.codexActions(call, id: rid, cwd: cwd ?? s.liveCwd ?? s.cwd, at: t)
+                acts += rows; current = rows.last ?? current
             }
         }
         let mtime = ((try? FileManager.default.attributesOfItem(atPath: path))?[.modificationDate] as? Date) ?? .distantPast

@@ -191,6 +191,8 @@ final class TranscriptTail {
     private var offset: UInt64
     private var carry = Data()
     private var skipPartialFirstLine: Bool
+    /// Where in the file the lines read here begin; 0 when it was read from the top. What lies before is for LookBack.
+    private(set) var start: UInt64
 
     init(path: String) {
         self.path = path
@@ -198,18 +200,20 @@ final class TranscriptTail {
         let backfill: UInt64 = 300_000      // how much of the end is read at first
         offset = size > backfill ? size - backfill : 0
         skipPartialFirstLine = offset > 0
+        start = offset
     }
 
     func readNew() -> [[String: Any]] {
         guard let h = FileHandle(forReadingAtPath: path) else { return [] }
         defer { try? h.close() }
         let size = (try? h.seekToEnd()) ?? 0
-        if size < offset { offset = 0; carry = Data() }
+        if size < offset { offset = 0; carry = Data(); start = 0 }
         guard size > offset else { return [] }
         try? h.seek(toOffset: offset)
         var data = carry + ((try? h.readToEnd()) ?? Data())
         offset = size
         if skipPartialFirstLine, let nl = data.firstIndex(of: 0x0A) {
+            start += UInt64(data.distance(from: data.startIndex, to: nl) + 1)
             data = Data(data[data.index(after: nl)...])
             skipPartialFirstLine = false
         }
@@ -701,6 +705,8 @@ func bareItemMention(in subject: String, ids: [String]) -> String? {
     var commits: [Commit] = []
     var loaded = false
     var error: String?
+    /// No commits to show because they could not be read, or not yet; not because there are none.
+    var commitsUnread: Bool { commits.isEmpty && (error != nil || !loaded) }
     var flashUntil: Date?
     var flashIDs: Set<String> = []
     var contract: ContractStatus?
@@ -880,6 +886,8 @@ enum Page: Hashable { case now, overview, usage, project(String) }
 
     /// Conversations that closed with work left (KeepWork.swift), newest first.
     var closed: [ClosedWork] = []
+    /// The ones of `closed` that cannot be opened again (ClosedWork.lost); nil until the first look.
+    var closedLost: Set<String>?
     /// Why a session's task card file could not be read just now; the card read before stays in `cards`.
     var cardTrouble: [String: String] = [:]
     @ObservationIgnored let gate = RefreshGate()
@@ -911,7 +919,7 @@ enum Page: Hashable { case now, overview, usage, project(String) }
         reloadSessions()
         watchers.append(FSWatcher(paths: Paths.sessionDirs.map(\.path)) { [weak self] _ in self?.pollSessions() })
         // The first write after a quiet spell arrives at once (NoDefer); the rest are gathered for 0.75 s and read in
-        // one go, so the page redraws a few times per burst instead of once per line.
+        // one go, not line by line.
         watchers.append(FSWatcher(paths: [Paths.projects], latency: 0.75) { [weak self] p in self?.transcriptsChanged(p) })
         if FileManager.default.fileExists(atPath: Codex.sessionsDir) {
             watchers.append(FSWatcher(paths: [Codex.sessionsDir]) { [weak self] p in self?.codexChanged(p) })
@@ -1086,6 +1094,8 @@ enum Page: Hashable { case now, overview, usage, project(String) }
         return out
     }
 
+    /// Not one project's commits are known: a share of them would be made up.
+    var commitsUnread: Bool { !repos.isEmpty && repos.allSatisfy(\.commitsUnread) }
     var quietRepoCount: Int { repos.filter { $0.loaded }.count - visibleRepos.filter { $0.loaded }.count }
     var overviewRepos: [RepoState] {
         func rank(_ r: RepoState) -> Int {
@@ -1132,14 +1142,16 @@ enum Page: Hashable { case now, overview, usage, project(String) }
         scanning = true
         let stamp = scanStamp
         let folders = plansDue ? repos.map(\.path) : []
+        let ended = plansDue || closedLost == nil ? closed : nil
         plansDue = false
         // The first walk of Codex's folders belongs to start-up; after it, the look checks the files already known.
         let known = CodexState.shared.walked ? CodexState.shared.candidates : nil
         SessionScan.queue.async {
-            let found = SessionScan.shared.look(plans: folders, codex: known)
+            let found = SessionScan.shared.look(plans: folders, codex: known, closed: ended)
             DispatchQueue.main.async {
                 self.scanning = false
                 if stamp == self.scanStamp { self.take(found, codexFrom: known) }
+                if let lost = found.lost, lost != self.closedLost { self.closedLost = lost }
                 for r in self.repos {
                     guard let t = found.stamps[r.path], t != r.planStamp else { continue }
                     r.loadVersion()
@@ -1191,7 +1203,10 @@ enum Page: Hashable { case now, overview, usage, project(String) }
     }
 
     private func attach(_ s: LiveSession, _ p: String) {
-        s.tail = TranscriptTail(path: p); ingest(s)
+        let tail = TranscriptTail(path: p)
+        s.tail = tail; ingest(s)
+        let start = tail.start
+        if start > 0 { lookBackForWrites(s) { LookBack.claudeWrites(in: p, before: start, now: $0) } }
         if s.progress == nil || s.lastAsk == nil { backfill(s, path: p) }
     }
 
@@ -1247,11 +1262,8 @@ enum Page: Hashable { case now, overview, usage, project(String) }
                     switch c["type"] as? String {
                     case "tool_use":
                         let input = c["input"] as? [String: Any] ?? [:]
-                        let d = describe(tool: c["name"] as? String ?? "?", input: input)
-                        let path = (input["file_path"] ?? input["notebook_path"]) as? String
-                        var a = Action(id: (c["id"] as? String) ?? "\(uuid)-\(i)", time: t, icon: d.icon, verb: d.verb, object: d.object)
-                        a.path = path; a.act = Act(claudeTool: c["name"] as? String ?? "")
-                        if let p = path, let tp = top(p) { tops.append(tp) }
+                        let a = Self.action(c, id: (c["id"] as? String) ?? "\(uuid)-\(i)", at: t)
+                        if let p = a.path, let tp = top(p) { tops.append(tp) }
                         acts.append(a); current = a
                         if let q = OpenQuestion.asked(tool: c["name"] as? String ?? "", input: input, id: a.id, message: msg["id"] as? String ?? "", at: t) {
                             question = q; said = q.text
@@ -1298,8 +1310,17 @@ enum Page: Hashable { case now, overview, usage, project(String) }
         post(s, now: turned || first || !busy)
     }
 
+    /// A tool call in a Claude record, as the board lists it.
+    static func action(_ call: [String: Any], id: String, at t: Date) -> Action {
+        let input = call["input"] as? [String: Any] ?? [:], name = call["name"] as? String
+        let d = describe(tool: name ?? "?", input: input)
+        return Action(id: id, time: t, icon: d.icon, verb: d.verb, object: d.object,
+                      path: (input["file_path"] ?? input["notebook_path"]) as? String, act: Act(claudeTool: name ?? ""))
+    }
+
     /// Transcripts grow large; the last self-reported progress line and the user's last real instruction
-    /// may lie before the startup tail (300 KB). Look further back once, off the main thread.
+    /// may lie before the startup tail (300 KB). Each time a record is attached and either of the two is still missing,
+    /// look further back, off the main thread.
     /// One at a time: many conversations looking back at once at start-up, each holding megabytes of
     /// parsed records, would make the board's memory jump.
     private static let lookBack = DispatchQueue(label: "board.lookback", qos: .utility)
@@ -1314,6 +1335,16 @@ enum Page: Hashable { case now, overview, usage, project(String) }
         }
     }
 
+    /// Puts the writes `find` finds further back in the conversation's record with the ones the board has. `find` gets the
+    /// time it is run at.
+    func lookBackForWrites(_ s: LiveSession, _ find: @escaping (Date) -> [Action]) {
+        Self.lookBack.async {
+            let found = find(Date())
+            guard !found.isEmpty else { return }
+            DispatchQueue.main.async { s.wrote = ArchSeen.earlier(found, s.wrote) }
+        }
+    }
+
     private static let userMark = Data(#""type":"user""#.utf8), diMark = Data("第".utf8)  // not UI text: bytes for finding Chinese progress lines in the transcript
     /// An English report (「Step 3/8 (schema), on track」, progressRegexEn) starts with one of these words. Only the AI's
     /// own lines are looked at for them: the words also appear in what tools print.
@@ -1321,22 +1352,8 @@ enum Page: Hashable { case now, overview, usage, project(String) }
     private static let enMarks = ["step", "item", "task", "part", "batch"].flatMap { w in [w, w.capitalized].map { Data(($0 + " ").utf8) } }
 
     static func scanBack(path: String) -> (progress: ProgressLine?, ask: (String, Date)?) {
-        guard let h = FileHandle(forReadingAtPath: path) else { return (nil, nil) }
-        defer { try? h.close() }
-        let size = Int((try? h.seekToEnd()) ?? 0)
-        var end = size, carry = Data()
         var progress: ProgressLine?, ask: (String, Date)?
-        let chunk = 1 << 20, most = 48 << 20
-        while end > 0 && size - end < most && (progress == nil || ask == nil) {
-          // Each megabyte is given back before the next is read: on a background queue nothing is released until the
-          // whole look back is over.
-          autoreleasepool {
-            let start = max(0, end - chunk)
-            try? h.seek(toOffset: UInt64(start))
-            var data = (try? h.read(upToCount: end - start)) ?? Data()
-            data.append(carry)
-            var lines = data.split(separator: 0x0A, omittingEmptySubsequences: true)
-            carry = start > 0 && !lines.isEmpty ? Data(lines.removeFirst()) : Data()   // first piece may be cut
+        LookBack.pieces(of: path) { lines in
             for line in lines.reversed() {
                 if progress != nil && ask != nil { break }
                 // Only two kinds can hold what is looked for: the user's own words, and a line of the AI's with `第` (the
@@ -1355,8 +1372,7 @@ enum Page: Hashable { case now, overview, usage, project(String) }
                     }
                 }
             }
-            end = start
-          }
+            return progress == nil || ask == nil
         }
         return (progress, ask)
     }

@@ -158,7 +158,7 @@ WayLook 不会把你的代码、对话和用量传出去，也不读你的账号
 
 它自己只会为两件事联网。第一件是用 `npm audit` 或 `pnpm audit`，到公开的漏洞名单里查你的软件用到的现成零件有没有问题。这一步不经过任何 AI，只发依赖清单（`package.json` 里的项目名、版本和跟零件有关的几项，加上锁文件），不发代码。查询交给你本机的 npm 或 pnpm 去做，发到哪个源由它们自己的设置决定，没设过就是 npm 的公开漏洞库。WayLook 不改这项设置；查的时候只把上面那份依赖清单放进一个临时文件夹，项目里的其他文件和设置（比如项目自己的 `.npmrc`、`pnpm-workspace.yaml`）都不带过去。要指定源，请写在 npm 或 pnpm 的用户设置里（比如 `~/.npmrc`）：WayLook 不一定拿得到你在终端里设的环境变量（比如开机自动打开时）。npm、pnpm 运行时自己也可能联网，比如 npm 到上面那个源查自己有没有新版本、corepack 第一次运行时从 npm 的公开源下载 pnpm 本身（corepack 不看 `~/.npmrc`）；这两种请求不带你的项目内容。什么时候查：你打开某个项目的「系统结构」页时，离这个项目上次查过满一天才会再查；你在页面「诊断」一栏按「现在检查」时也会查一次。
 
-第二件是到 GitHub 查项目自动检查（GitHub Actions）的结果，只查 `.github/workflows` 里有检查文件、`origin` 远端在 GitHub 上的项目。WayLook 用你本机的 `gh` 和它的登录运行 `gh run list`（`gh` 装在 `/opt/homebrew/bin` 或 `/usr/local/bin` 里才用）。发给 GitHub 的只有「账号/仓库」形式的仓库名和当前分支的名字，不发代码，也不发提交号；查回来的结果带着提交号，WayLook 在本机拿它跟你当前取出的那个提交比对。什么时候查：打开 WayLook 后第一次看某个项目的「系统结构」页时问一次，之后每个项目每小时最多一次，点那里的「现在检查」会马上再问；下面那个开关关着时不问（之前查到的结果照旧留在页面上）。开关重新打开以后，如果这次打开 WayLook 以来这个项目还没查到过结果，下一次看就会问，不然要等离上一次问满一小时。`gh` 不在上面那两个文件夹里，或者没登录，「诊断」里会写没查。
+第二件是到 GitHub 查项目自动检查（GitHub Actions）的结果，只查 `.github/workflows` 里有检查文件、`origin` 远端在 GitHub 上的项目。WayLook 用你本机的 `gh` 和它的登录运行 `gh run list`（`gh` 装在 `/opt/homebrew/bin` 或 `/usr/local/bin` 里才用）。发给 GitHub 的只有「账号/仓库」形式的仓库名和当前分支的名字，不发代码，也不发提交号。这条分支最新的 100 次运行够不到 15 天前的 UTC 零点时，WayLook 会接着问到那时为止更早的运行，要问几次就问几次，所以也会发一段时间范围：从那个零点，到它手上最早那次运行的时间。查回来的结果带着提交号，WayLook 在本机拿它跟你当前取出的那个提交比对。什么时候查：打开 WayLook 后第一次看某个项目的「系统结构」页时问一次，之后每个项目每小时最多一次，点那里的「现在检查」会马上再问；下面那个开关关着时不问（之前查到的结果照旧留在页面上）。开关重新打开以后，如果这次打开 WayLook 以来这个项目还没查到过结果，下一次看就会问，不然要等离上一次问满一小时。`gh` 不在上面那两个文件夹里，或者没登录，「诊断」里会写没查。
 
 两件事用同一个开关：不想让它联网，就在设置（⌘,）里关掉「联网查依赖漏洞和自动检查」。关掉以后它自己不会联网，按「现在检查」也只在本机扫。
 
@@ -167,7 +167,7 @@ WayLook 不会把你的代码、对话和用量传出去，也不读你的账号
 - 你选的项目文件夹（第一次打开时选，设置里能改）：直接放在里面的每个 git 仓库的文件和提交记录（不往更深的子文件夹里找）；
 - Claude Code 在本机留的对话记录：`~/.claude/projects` 和 `~/.claude/sessions`；
 - Codex 在本机留的对话记录：`~/.codex/sessions` 和 `~/.codex/archived_sessions`（压缩过的也读），以及 `~/.codex/session_index.jsonl` 里的对话名；
-- 设置里的「多账号文件夹」，设了才读：里面每个 `<名字>/.claude` 算一个 Claude 账号。每个账号读这几样：它的 `sessions` 文件夹（开着哪些对话、各自在干活还是在等你）、它的 `.claude.json`（见下一条）、状态栏替它记下的数。VS Code 的数据文件夹要是也放在里面，照下面 VS Code 那一条读。对话记录只从 `~/.claude/projects` 读，所以一个账号的 `projects` 文件夹就是 `~/.claude/projects`（比如做个链接指过去）时，它的 token 才算进去，它的对话才显示从记录里读的细节，比如改了哪些文件；
+- 设置里的「多账号文件夹」，设了才读：里面每个 `<名字>/.claude` 算一个 Claude 账号。每个账号读这几样：它的 `sessions` 文件夹（开着哪些对话、各自在干活还是在等你）、它的 `.claude.json`（见下一条）、状态栏替它记下的数，还有它的 `projects` 文件夹里各项的名字、关掉的对话的记录文件还在不在其中某个文件夹里（都不打开）。VS Code 的数据文件夹要是也放在里面，照下面 VS Code 那一条读。对话记录只从 `~/.claude/projects` 读，所以一个账号的 `projects` 文件夹就是 `~/.claude/projects`（比如做个链接指过去）时，它的 token 才算进去，它的对话才显示从记录里读的细节，比如改了哪些文件；
 - 每个 Claude 账号的 `.claude.json`（主账号是 `~/.claude.json`）里，只读 Claude Code 上次打开 `/usage` 时存下的用量（`cachedUsageUtilization` 这一项）。WayLook 只把这一项单独取出来；文件里其余的内容，包括你的账号名和邮箱，都不解析、不保存；
 - 装了 Grok 应用的话：`~/Library/Application Support/Grok Bot/sand-client-persistence` 里只读存着这一周用量的文件（Grok 应用替哪个账号存了，就有哪个账号的一份）。那里其余的文件存着你的 Grok 对话和登录状态，一个都不打开；
 - VS Code 的数据文件夹 `~/Library/Application Support/Code`（或者你用 `--user-data-dir` 指定的文件夹）里的日志和工作区记录：认出哪个窗口开着哪个项目；
@@ -203,17 +203,17 @@ open build/*.app
 **或者让 AI 替你编译。** 不用自己敲命令。把下面这句话发给 Claude Code 或 Codex，它会下载、编译、打开 WayLook；每一步动手前，它可能会先请你点允许：
 
 ```text
-把 https://github.com/xcodethink/WayLook 下载下来，照它 README 里「自己编译」下面那四条命令编译好，然后打开这个应用，告诉我放在了哪个文件夹。
+把 https://github.com/xcodethink/WayLook 下载下来，先告诉我放在了哪个文件夹，再照它 README 里「自己编译」下面那四条命令编译好，然后打开这个应用。
 ```
 
-两种办法都要先装好 Xcode 26 或更新（App Store 里免费）。装好以后先打开一次，让它做完第一次的设置。如果编译还是报错，运行 `xcode-select -p`。显示的路径不在你装的 Xcode 里面（比如结尾是 `CommandLineTools`），就在 WayLook 文件夹里运行 `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer ./build-app.sh`，用你装的 Xcode 来编译；Xcode 不在 `/Applications/Xcode.app` 的，换成它的位置。
+两种办法都要先装好 Xcode 26 或更新（App Store 里免费）。装好以后先打开一次，让它做完第一次的设置。如果编译还是报错，运行 `xcode-select -p`。显示的路径不在你装的 Xcode 里面（比如结尾是 `CommandLineTools`），就在下载下来的 WayLook 文件夹里运行 `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer ./build-app.sh`，用你装的 Xcode 来编译；Xcode 不在 `/Applications/Xcode.app` 的，换成它的位置。
 
 编译好的应用自带它要运行的脚本，可以挪到「应用程序」文件夹。它不会自己更新：要新版本，就拉一次代码再编译一次。
 
 **让 AI 登记任务卡（可选）。** 看板上每个对话的类型、计划条目、步骤和验收标准，来自 AI 开工时用 `bin/board-card` 登记的任务卡。不登记，看板照样看得到 AI 在改哪些文件、在不在干活，只是少了这些说明，跑偏了也不会标红。WayLook 帮你写好的开工指令里大多已经带着这一句。你自己开的对话，最省事的是设置里的「让 Claude Code 自己报进度」：它先显示要往 Claude Code 每个对话都会读的 `CLAUDE.md` 里加哪几句，你按「同意，加上」才加（改了什么见上文）。这几句写的是应用里面那个 `board-card` 的位置，之后挪了应用，就点「移除」再加一次。也可以自己在项目的 `CLAUDE.md` 里加上这样一句。两种办法都只对 Claude Code 有效，Codex 的对话登记不了任务卡：
 
 ```text
-三步以上的任务，开工时用 <克隆下来的 WayLook 文件夹>/bin/board-card 登记任务卡（格式看 board-card template），每做完一步跑 board-card step <n> done。
+三步以上的任务，开工时用 <下载下来的 WayLook 文件夹>/bin/board-card 登记任务卡（格式看 board-card template），每做完一步跑 board-card step <n> done。
 ```
 
 **或者让 AI 在回复里写一行进度（可选）。** 对话的任务卡没写步骤、或者没有任务卡时，WayLook 显示 AI 最近写的一行进度，比如 `第 3/7 项（数据导入），没有跑偏`，并标明是 AI 自报。Codex 的对话也认。数字后面要紧跟一个表示一份活的字：`项`、`步`、`批`、`件`，或者数字后面直接跟 `（`、`：`；英文写 `step`、`item`、`task`、`part`、`batch` 在前（`Step 3/7`、`Item 2 of 5: schema`）。括号里或冒号后面写的这份活的名字会一起显示。没有任务卡时，后面的话还说明有没有跑偏：写 `没有跑偏`、`没跑偏`、`计划外：无`（英文 `on track`、`no drift`、`not off plan`、`off plan: none`）显示「AI 自报没有跑偏」；写 `跑偏`、`计划外`（英文 `off track`、`off plan`、`drift`、`unplanned`、`outside the plan`）显示「AI 自报有计划外的事」。在 `CLAUDE.md` 里加一句就行：
@@ -230,7 +230,7 @@ bin/board-statusline --install     # 先存一份这项设置，再把脚本接�
 bin/board-statusline --uninstall   # 用存下的那份把设置改回去
 ```
 
-`--install` 只改 `~/.claude/settings.json` 里的 `statusLine` 这一项，改之前先把原来的存进 WayLook 数据文件夹里的 `backup` 文件夹。另一个 Claude 账号如果有自己的 `settings.json`，加上 `--settings <那个文件>`；这个账号要放在「多账号文件夹」里、是 `<名字>/.claude` 这样的结构，启动 Claude Code 时用的也是这条路径（从多账号文件夹走，不是那里的链接指向的文件夹），`<名字>` 最多 64 个字符，只用字母（各种文字都行，带声调、重音的也行）、数字、`.`、`_`、`-`，以字母或数字开头，而且不叫 `default`（大小写都算；WayLook 用这个名字指你的主账号），它的数才进得了额度页。还没有 `settings.json` 的话，`--install` 会建一份，里面只有状态栏这一项；要是连它所在的文件夹都没有，`--install` 什么都不写，并告诉你。`settings.json` 的排版不是 Claude Code 自己写的那种（比如你手动改过缩进），`--install` 和 `--uninstall` 都不改它，并告诉你；`--show` 会先告诉你。想手动改回状态栏，原来的那份就在那个 `backup` 文件夹里。这几条命令要在克隆下来的 WayLook 文件夹里运行；接上以后别挪这个文件夹：设置里写的是这里的脚本。脚本被挪走或删掉，你的状态栏照样能用，只是不再有新的数。
+`--install` 只改 `~/.claude/settings.json` 里的 `statusLine` 这一项，改之前先把原来的存进 WayLook 数据文件夹里的 `backup` 文件夹。另一个 Claude 账号如果有自己的 `settings.json`，加上 `--settings <那个文件>`；这个账号要放在「多账号文件夹」里、是 `<名字>/.claude` 这样的结构，启动 Claude Code 时用的也是这条路径（从多账号文件夹走，不是那里的链接指向的文件夹），`<名字>` 最多 64 个字符，只用字母（各种文字都行，带声调、重音的也行）、数字、`.`、`_`、`-`，以字母或数字开头，而且不叫 `default`（大小写都算；WayLook 用这个名字指你的主账号），它的数才进得了额度页。还没有 `settings.json` 的话，`--install` 会建一份，里面只有状态栏这一项；要是连它所在的文件夹都没有，`--install` 什么都不写，并告诉你。`settings.json` 的排版不是 Claude Code 自己写的那种（比如你手动改过缩进），`--install` 和 `--uninstall` 都不改它，并告诉你；`--show` 会先告诉你。想手动改回状态栏，原来的那份就在那个 `backup` 文件夹里。这几条命令要在下载下来的 WayLook 文件夹里运行；接上以后别挪这个文件夹：设置里写的是这里的脚本。脚本被挪走或删掉，你的状态栏照样能用，只是不再有新的数。
 
 **设置里没有开关的两项（可选）。** 在终端里设，设完退出 WayLook 再打开。
 

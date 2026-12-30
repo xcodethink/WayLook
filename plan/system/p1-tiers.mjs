@@ -16,6 +16,8 @@ export const P1_RANK = ["open", "unclear", "stopgap", "signoff", "accepted"];
 const LEAD_SIGNOFF = /复盘已写|待负责人|待你签字|等你签字|签字关单|关单条件.{0,8}满足|修复已上线并(验证|核对)/i;
 const BODY_SIGNOFF = /待负责人.{0,16}签字|待你签字|等你签字|关单条件.{0,12}满足.{0,40}待负责人|review 后关单/i;
 const clean = (s) => String(s || "").replace(/[<>]/g, "").trim();
+// The cells of one table row. A pipe written \| is text inside a cell, not the edge of one.
+const cellsOf = (row) => row.split(/(?<!\\)\|/).map(c => c.trim().replace(/\\\|/g, "|"));
 
 export function p1TierOf(cell) {
   const c = String(cell || "").trim();
@@ -44,13 +46,13 @@ export function readP1Table(dir) {
   const lines = txt.split("\n").filter(l => l.trim().startsWith("|"));
   const headRow = lines.find(r => /(\bStatus\b|状态)/i.test(r));
   if (!headRow) return null;
-  const head = headRow.split("|").map(c => c.trim().toLowerCase());
+  const head = cellsOf(headRow).map(c => c.toLowerCase());
   const col = (re) => head.findIndex(c => re.test(c));
   const cols = { title: col(/title|标题|问题/), status: col(/status|状态/), date: col(/detected|发现/), root: col(/根因|root[\s_-]?cause/) };
   const rows = [];
   for (const r of lines) {
     if (!/^\|\s*`?\s*P-?1\b/i.test(r)) continue;
-    const cells = r.split("|").map(c => c.trim());
+    const cells = cellsOf(r);
     const raw = clean(cells[1] || "").replace(/`/g, "");
     rows.push({ cells, line: r, raw, id: raw.split(/\s/)[0], t: p1TierOf(cols.status > 0 ? cells[cols.status] : r) });
   }

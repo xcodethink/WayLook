@@ -62,6 +62,33 @@ struct ClosedWork: Codable, Identifiable, Equatable {
         return root + "/" + folder + "/.claude"
     }
 
+    /// The ones whose record is neither in `~/.claude/projects` nor in the `projects` folder of their own account: Claude
+    /// Code cannot open those again.
+    /// Not said when either folder cannot be listed, or when the board does not know where the account's folder is.
+    static func lost(_ list: [ClosedWork]) -> Set<String> {
+        let fm = FileManager.default
+        var listed: [String: [String]?] = [:]
+        func folders(_ root: String) -> [String]? {
+            if let known = listed[root] { return known }
+            let found = (try? fm.contentsOfDirectory(atPath: root)) ?? (fm.fileExists(atPath: root) ? nil : [])
+            listed[root] = .some(found)
+            return found
+        }
+        return Set(list.filter { c in
+            var roots = [Paths.projects]
+            if c.profile != "default" {
+                guard let own = configDir(profile: c.profile) else { return false }
+                roots.append(own + "/projects")
+            }
+            var unknown = false
+            for root in roots {
+                guard let all = folders(root) else { unknown = true; continue }
+                if all.contains(where: { Paths.changed(root + "/" + $0 + "/" + c.session + ".jsonl") != nil }) { return false }
+            }
+            return !unknown
+        }.map(\.session))
+    }
+
     /// The command that carries it on in a terminal, for the user to copy; the board never runs it.
     var resumeCommand: String {
         let q: (String) -> String = { "'" + $0.replacingOccurrences(of: "'", with: "'\\''") + "'" }
@@ -179,7 +206,9 @@ struct ClosedWorkSection: View {
             }
             Text(c.howFar).font(T.small).foregroundStyle(.secondary).lineLimit(2)
             HStack(spacing: 12) {
-                if c.entry == "claude-vscode" && SendRoute.hasCode {
+                if m.closedLost?.contains(c.session) == true {
+                    Text(L("这台电脑上没有它的会话记录，接不上了")).font(T.small).foregroundStyle(.secondary)
+                } else if c.entry == "claude-vscode" && SendRoute.hasCode {
                     Button { open(c) } label: { Text(L("在 VS Code 里接着做")).roomy() }.buttonStyle(.link)
                 } else if c.entry == "claude-desktop" {
                     Text(L("在 Claude 桌面版的对话列表里打开它接着做")).font(T.small).foregroundStyle(.secondary)

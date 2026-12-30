@@ -328,9 +328,9 @@ struct SentNote: View {
     }
 }
 
-/// Under the header of a draft: every check before approval, passed or not. With nothing blocking, the button that
-/// approves the version, beside one that asks the AI to fill in the open notes if there are any; otherwise only the
-/// one that asks the AI to fill in the gaps.
+/// Under the header of a draft: the checks the rules require, passed or not, then a line for each reminder. With
+/// nothing blocking, the button that approves the version, beside one that asks the AI to take care of the reminders
+/// if there are any; otherwise only the one that asks the AI to fill in the gaps.
 struct ApprovePanel: View {
     let repo: RepoState
     let v: PlanFile.Version

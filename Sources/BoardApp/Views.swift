@@ -777,7 +777,7 @@ struct OverviewView: View {
             VStack(alignment: .leading, spacing: 30) {
                 if m.gitMissing { GitMissingNote() }
                 DecisionList()
-                OverviewHero(counts: sum)
+                OverviewHero(counts: sum, unread: m.commitsUnread)
                 VStack(spacing: 0) {
                     HStack(spacing: 20) {
                         Text(L("项目 · 计划")).frame(width: 180, alignment: .leading)
@@ -891,17 +891,25 @@ struct DecisionRow: View {
 
 struct OverviewHero: View {
     let counts: [WorkClass: Int]
-    var body: some View {
+    /// The commits are not known: a dash and why, no share worked out from nothing.
+    let unread: Bool
+
+    static func text(_ counts: [WorkClass: Int], unread: Bool) -> (share: String, line: String) {
+        if unread { return ("—", L("提交还没读到")) }
         let total = counts.values.reduce(0, +)
         let proc = counts[.process] ?? 0
         let pct = total > 0 ? Int((Double(proc) / Double(total) * 100).rounded()) : 0
+        return ("\(pct)%", L("共 \(total.formatted(.number.locale(Lang.shared.locale))) 次：交付 \((total - proc).formatted(.number.locale(Lang.shared.locale))) 次，过程与记录 \(proc.formatted(.number.locale(Lang.shared.locale))) 次"))
+    }
+
+    var body: some View {
+        let text = Self.text(counts, unread: unread)
         VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .firstTextBaseline, spacing: 14) {
-                Text("\(pct)%").font(T.num(52)).modifier(BigNumberInk()).contentTransition(.numericText()).animation(.smooth, value: pct)
+                Text(text.share).font(T.num(52)).modifier(BigNumberInk()).contentTransition(.numericText()).animation(.smooth, value: text.share)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(L("近 7 天的提交是过程与记录")).font(.system(size: 15, weight: .medium))
-                    Text(L("共 \(total.formatted(.number.locale(Lang.shared.locale))) 次：交付 \((total - proc).formatted(.number.locale(Lang.shared.locale))) 次，过程与记录 \(proc.formatted(.number.locale(Lang.shared.locale))) 次"))
-                        .font(T.body).foregroundStyle(.secondary).monospacedDigit()
+                    Text(text.line).font(T.body).foregroundStyle(.secondary).monospacedDigit()
                 }
                 Spacer()
                 LastEvent()
@@ -1563,7 +1571,7 @@ struct ItemRow: View {
                 ItemQuick(repo: repo, v: v, it: it, open: open, toggle: toggle)
                 Button(action: toggle) {
                     HStack(alignment: .firstTextBaseline, spacing: 10) {
-                        ClockText { now in commits.isEmpty ? (bare > 0 ? L("提到 \(bare) 次，未按格式") : L("还没有对应提交")) : L("\(commits.count) 次提交 · 最近 \(ago(commits[0].time, now))") }
+                        ClockText { now in commits.isEmpty ? (bare > 0 ? L("提到 \(bare) 次，未按格式") : repo.commitsUnread ? L("提交还没读到") : L("还没有对应提交")) : L("\(commits.count) 次提交 · 最近 \(ago(commits[0].time, now))") }
                             .font(T.meta).foregroundStyle(Color.faint)
                         Image(systemName: "chevron.right").font(.system(size: 9, weight: .semibold)).foregroundStyle(Color.faint)
                             .rotationEffect(.degrees(open ? 90 : 0)).flipsForRightToLeftLayoutDirection(true)
@@ -1631,9 +1639,11 @@ struct WorkLog: View {
         let label = [fit?.title, cls?.title].compactMap { $0 }.joined(separator: " · ")
 
         return VStack(alignment: .leading, spacing: 18) {
-            SectionHead(title: L("做了什么"), sub: L("近 8 周 \(all.count) 次提交（不算合并提交；同一个改动摘取到这条分支上的，按两次算）。点一个类别，看具体是哪几次、改在哪里"))
+            SectionHead(title: L("做了什么"), sub: repo.commitsUnread ? nil : L("近 8 周 \(all.count) 次提交（不算合并提交；同一个改动摘取到这条分支上的，按两次算）。点一个类别，看具体是哪几次、改在哪里"))
             if !repo.loaded { ProgressView().controlSize(.small) }
-            else if all.isEmpty { Text(L("近 8 周没有提交")).font(T.body).foregroundStyle(Color.faint) }
+            else if all.isEmpty, let error = repo.error {
+                Label(error, systemImage: "exclamationmark.triangle.fill").font(T.body).foregroundStyle(Color.wait)
+            } else if all.isEmpty { Text(L("近 8 周没有提交")).font(T.body).foregroundStyle(Color.faint) }
             else {
                 WeekChartNow(repo: repo, highlight: cls).frame(height: 200)
                 // Onto a second line when they do not fit in one, so long names stay whole.
@@ -1693,6 +1703,7 @@ struct WorkLog: View {
                 .animation(.smooth, value: shown.map(\.id))
             }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(20).glassCard()   // on glass, so the window's light lines stay behind the chart and the list
     }
 }

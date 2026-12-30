@@ -15,7 +15,7 @@
 // The full rules are in version-rules.md. No dependencies.
 // ============================================================
 import { readFileSync, existsSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { execSync } from "node:child_process";
 import { checkPlan, usesPlanning, STATE_ZH, STATE_TO_STATUS, FLIGHT_STATES } from "./plan-check.mjs";
 
@@ -46,7 +46,8 @@ const zh = (map, k) => (ZH[map] && ZH[map][k]) || k || "空";
 // Plain-language version status: the 9-state wording when state is written, otherwise the four of status
 const stZh = (v) => (v.state && STATE_ZH[v.state]) || zh("status", v.status);
 
-const sh = (c, d) => { try { return execSync(c, { cwd: d, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], maxBuffer: 64 * 1024 * 1024, timeout: GIT_TIMEOUT }).trim(); } catch { return ""; } };
+const run = (c, d) => execSync(c, { cwd: d, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], maxBuffer: 64 * 1024 * 1024, timeout: GIT_TIMEOUT }).trim();
+const sh = (c, d) => { try { return run(c, d); } catch { return ""; } };
 const clean = (s) => String(s == null ? "" : s).replace(/[<>]/g, "").trim();
 const trunc = (s, n) => { s = clean(s); return s.length > n ? s.slice(0, n - 1) + "…" : s; };
 // Only real dates count (one in the right format that isn't on the calendar, such as a month past 12 or a day its month does not have, doesn't)
@@ -142,14 +143,16 @@ function jsonErrorText(raw, e) {
 //   --first-parent: follows only the current line of development. When two lines each change the contract and are then merged, the other line's intermediate states
 //     aren't taken as "this side was changed back" (a false red); if the merge takes the other line's whole file and wipes out this side's records, the merge step itself still shows up in the comparison
 //   %ad (author date): rebase changes the commit date but not the author date; both are equally easy to forge, so using the author date loses no protection against forgery
+//   read: false = git could not give the history (no git on this computer, or a repository it can't read). That is not an empty history: nothing that rests on the commits may be concluded from it. One exception: when git gave not a single line of history and there is no versions.json either, the repository counts as having no contract (loadVersions)
 function readHistory(dir) {
-  const log = sh(`git log HEAD --first-parent --reverse --format=%H%x09%ad --date=format:%Y-%m-%d -- '${VERSIONS_REL}'`, dir);
-  if (!log) return [];
+  let log;
+  try { log = run(`git log HEAD --first-parent --reverse --format=%H%x09%ad --date=format:%Y-%m-%d -- '${VERSIONS_REL}'`, dir); } catch { return { rows: [], read: hasNoCommits(dir) }; }
+  if (!log) return { rows: [], read: true };
   const rows = log.split("\n").filter(Boolean).map(l => { const [sha, date] = l.split("\t"); return { sha, date }; });
   let buf;
   try {
     buf = execSync("git cat-file --batch", { cwd: dir, input: rows.map(r => `${r.sha}:${VERSIONS_REL}`).join("\n") + "\n", maxBuffer: 512 * 1024 * 1024, timeout: GIT_TIMEOUT, stdio: ["pipe", "pipe", "ignore"] });
-  } catch { for (const r of rows) r.state = "unreadable"; return rows; }
+  } catch { for (const r of rows) r.state = "unreadable"; return { rows, read: false }; }
   let pos = 0;
   for (const r of rows) {
     const nl = buf.indexOf(10, pos);
@@ -160,7 +163,15 @@ function readHistory(dir) {
     const size = +m[1]; const raw = buf.subarray(pos, pos + size).toString("utf8"); pos += size + 1;
     try { r.data = JSON.parse(raw); r.state = structureError(r.data) ? "broken" : "ok"; } catch { r.state = "broken"; }
   }
-  return rows;
+  return { rows, read: true };
+}
+// When git gives no history: true when there is none (no repository here, or one without a commit yet), false when it is there and could not be read.
+// Whether there is a repository is looked up without git: a .git in the folder or in one above it
+function hasNoCommits(dir) {
+  try { run("git rev-parse --git-dir", dir); } catch {
+    for (let d = resolve(dir); ; d = dirname(d)) { if (existsSync(join(d, ".git"))) return false; if (d === dirname(d)) return true; }
+  }
+  try { run("git rev-parse -q --verify HEAD", dir); return false; } catch { return true; }
 }
 function isIgnored(dir) {
   try { execSync(`git check-ignore -q '${VERSIONS_REL}'`, { cwd: dir, stdio: "ignore", timeout: GIT_TIMEOUT }); return true; } catch { return false; }
@@ -203,6 +214,7 @@ const recKey = (c) => JSON.stringify([c.on, c.kind, c.item, c.field, c.new_value
 // because the code carries that commit, an AI can't write a confirmation in advance to "waive" a violation that happens later
 const h6 = (str) => { let h = 5381; for (let i = 0; i < str.length; i++) h = ((h * 33) ^ str.charCodeAt(i)) >>> 0; return h.toString(36).padStart(6, "0").slice(-6); };
 const ackKey = (sha, ...parts) => (sha && sha !== "WORKTREE") ? [sha.slice(0, 7), ...parts.filter(Boolean)].join("-") : "";
+const UNREAD = "UNREAD"; // stands where a commit's id would, when the history could not be read
 const legal = (c) => !!(c.by && c.source);
 const isApproved = (v) => v && isDate(clean(v.approved_on)) && ["active", "released"].includes(effStatus(v));
 const fmtVal = (x) => Array.isArray(x) ? x.join(" / ") : (typeof x === "boolean" ? (x ? "是" : "否") : (x || "空"));
@@ -256,15 +268,17 @@ function analyzeVersion(vid, seq, rules, todayStr, parkingIds) {
   const snapIdx = seq.findIndex(r => isApproved(findV(r.data, vid)));
   if (snapIdx < 0) return null;
   const snapRow = seq[snapIdx];
+  // The history could not be read: the file as it is now stands for the approval snapshot, and only what the file itself shows is judged
+  const unread = snapRow.sha === UNREAD;
   let base = normVersion(findV(snapRow.data, vid));
   if (base.approved_on > todayStr) F("bad", "approved_future", `定版日写成了 ${base.approved_on}, 比今天还晚; 定版日只能是你真正批准的那一天`);
   for (const f of ["deadline", "start"]) if (base[f] && !isDate(base[f])) F("bad", "bad_date", `${zh("field", f)}「${trunc(base[f], 20)}」不是日历上真实存在的日期`, "", ackKey(snapRow.sha, "bad_date", f));
-  // Approval not committed / committed late
-  if (snapRow.worktree) {
+  // Approval not committed / committed late; neither is known when the history could not be read
+  if (snapRow.worktree && !unread) {
     const lag = dayNum(todayStr) - dayNum(base.approved_on);
     if (lag <= 1) F("warn", "uncommitted", "定版还没提交; 定版要单独一个提交, 当天提交");
     else F("bad", "uncommitted", `定版 ${lag} 天了还没提交, 看板没法核对定版时的条款`);
-  } else if (dayNum(snapRow.date) - dayNum(base.approved_on) > 1) {
+  } else if (!unread && dayNum(snapRow.date) - dayNum(base.approved_on) > 1) {
     F("warn", "late", `定版晚提交 ${dayNum(snapRow.date) - dayNum(base.approved_on)} 天 (定版日 ${base.approved_on}, 提交 ${snapRow.date}); 定版要当天提交`, "", ackKey(snapRow.sha, "late"));
   }
   const firstSeen = new Map(); const firstSha = new Map(); const ever = new Set(base.changes.map(recKey));
@@ -352,7 +366,7 @@ function analyzeVersion(vid, seq, rules, todayStr, parkingIds) {
       const openAt = sv.items.filter(y => (baseIds.has(y.id) || addAt.has(y.id)) && !(y.status === "cut" && cutAt(y.id)) && !itemDone(y));
       const reopenIds = new Set(sv.changes.filter(y => y.kind === "reopen" && legal(y)).map(y => y.item));
       const noReopen = openAt.filter(y => !reopenIds.has(y.id));
-      if (noReopen.length) F("bad", "extend", `延期时 (${extSnap ? extSnap.date : "现在"}) ${noReopen.map(y => y.id).join("、")} 还没完成, 也没有你的打回记录; 只能为你打回的返工延期, AI 自己没做完的只能收尾`, "", ackKey(extSnap ? extSnap.sha : "", "extend", "noreopen"));
+      if (noReopen.length && !unread) F("bad", "extend", `延期时 (${extSnap ? extSnap.date : "现在"}) ${noReopen.map(y => y.id).join("、")} 还没完成, 也没有你的打回记录; 只能为你打回的返工延期, AI 自己没做完的只能收尾`, "", ackKey(extSnap ? extSnap.sha : "", "extend", "noreopen"));
       deadline = first.new_deadline;
     }
   }
@@ -396,20 +410,23 @@ function analyzeVersion(vid, seq, rules, todayStr, parkingIds) {
   const known = new Set(findings.map(f => f.key).filter(Boolean)); if (relKey) known.add(relKey);
   const recWarn = (row) => row.state === "unknown" || row.state === "badfield" || (row.state === "unsourced" && !["cut", "extend", "add"].includes(row.kind));
   for (const row of changesView) if (recWarn(row)) known.add(recKeyOf(row));
-  for (const row of changesView) if (row.kind === "ack" && row.state === "ok" && !known.has(row.finding)) row.state = "ack_miss";
+  // With the history unread the commit in a code can't be compared: a confirmation is matched by the rest of its code, and one that matches nothing may belong to a violation only the commits show
+  const codeOf = (row) => unread ? UNREAD + row.finding.slice(7) : row.finding;
+  for (const row of changesView) if (row.kind === "ack" && row.state === "ok" && !unread && !known.has(row.finding)) row.state = "ack_miss";
   for (const x of changesView.filter(y => y.state === "unknown")) F("warn", "kind", `有一条看不懂的改动记录 (类型「${trunc(x.kind, 20)}」)`, "", recKeyOf(x));
   for (const x of changesView.filter(y => y.state === "badfield")) F("warn", "kind", `有一条「改条款」记录改的字段看不懂, 不算数`, "", recKeyOf(x));
   for (const x of changesView.filter(y => y.state === "unsourced" && !["cut", "extend", "add"].includes(y.kind))) F("warn", "unsourced", `「${x.kind_zh}」记录 (${x.on || "无日期"}) 缺批准人或你的原话, 不算数`, "", recKeyOf(x));
   for (const x of changesView.filter(y => y.state === "ack_miss")) F("warn", "ack_miss", `有一条「你确认过」记录 (${x.on || "无日期"}) 对不上任何违规 (确认编号「${trunc(x.finding || "空", 40)}」), 不算数`, "", recKeyOf(x));
   // Taking effect: a confirmation with your own words and a matching code → that violation drops to "you confirmed" (kept in the data at level info; the board no longer lists it or counts it as red or yellow)
   const acks = new Map();
-  for (const row of changesView) if (row.kind === "ack" && row.state === "ok" && !acks.has(row.finding)) acks.set(row.finding, { on: row.on, by: row.by, source: row.source });
+  for (const row of changesView) if (row.kind === "ack" && row.state === "ok" && !acks.has(codeOf(row))) acks.set(codeOf(row), { on: row.on, by: row.by, source: row.source });
   for (const f of findings) if (f.key && acks.has(f.key)) { f.acked = acks.get(f.key); f.was = f.level; f.level = "info"; }
   const relAcked = relKey && acks.has(relKey) ? acks.get(relKey) : null;
   for (const row of changesView) if (row.kind === "ack") {
-    const tf = findings.find(f => f.key && f.key === row.finding);
-    row.what = tf ? tf.text : (relKey && row.finding === relKey ? relText : `确认编号「${trunc(row.finding || "空", 40)}」`);
+    const tf = findings.find(f => f.key && f.key === codeOf(row));
+    row.what = tf ? tf.text : (relKey && codeOf(row) === relKey ? relText : `确认编号「${trunc(row.finding || "空", 40)}」`);
   }
+  if (unread) for (const f of findings) f.key = ""; // a code without a commit is no code to confirm with
   const pending = changesView.filter(y => y.pending);
   progress.closable = scope.length > 0 && unfinished.length === 0 && awaiting.length === 0
     && !findings.some(f => f.level === "bad" || f.kind === "cut_to" || f.kind === "cut_online");
@@ -422,7 +439,7 @@ function analyzeVersion(vid, seq, rules, todayStr, parkingIds) {
     pts.set(seq[i].date, { date: seq[i].date, scope: items.length, done: items.filter(x => !(x.status === "cut" && legalCut(x.id)) && itemDone(x)).length });
   }
   const burnup = [...pts.values()].sort((a, b) => a.date < b.date ? -1 : 1);
-  return { vid, v: cur, base, snapDate: snapRow.date, deadline, findings, progress, changesView, relKey, relText, relAcked,
+  return { vid, v: cur, base, snapDate: snapRow.date, deadline, findings, progress, changesView, relKey: unread ? "" : relKey, relText, relAcked,
     review: { total: cur.changes.length, through: cur.changes.length - pending.length, pending: pending.length, on: cur.review ? cur.review.on : "", source: cur.review ? cur.review.source : "" }, nondefault, burnup };
 }
 
@@ -550,7 +567,7 @@ export function loadVersions(dir, todayStr, windowDays = 14, quality = null) {
   const f = join(dir, VERSIONS_REL);
   const winStart = localDateMinus(todayStr, windowDays);
   const baseMix = () => commitMix(dir, winStart, new Set(), todayStr);
-  const hist = readHistory(dir);
+  const { rows: hist, read } = readHistory(dir);
   const fail = (extra) => ({ present: true, level: "bad", problems: [], mix: baseMix(), ...extra });
   if (!existsSync(f)) {
     if (!hist.length) {
@@ -572,9 +589,10 @@ export function loadVersions(dir, todayStr, windowDays = 14, quality = null) {
   const problems = [];
   const P = (level, text, detail) => problems.push({ level, text, detail: detail || [] });
   if (isIgnored(dir)) P("bad", "版本合同被 .gitignore 忽略了 —— 它进不了 git, 看板没法核对历史。把它从 .gitignore 里去掉并提交。");
+  if (!read) P("warn", "提交历史没读到, 定版以后的改动这次没核对");
   for (const k of Object.keys(data.rules || {})) if (!(k in DEFAULT_RULES)) P("warn", `规则里有一条看不懂的「${trunc(k, 20)}」, 看板不会用它; 只认 一版默认天数 / 一版最多几项 / 延期最多几天`);
   const seq = hist.filter(r => r.state === "ok");
-  if (!seq.length || JSON.stringify(seq[seq.length - 1].data) !== JSON.stringify(data)) seq.push({ sha: "WORKTREE", date: todayStr, data, state: "ok", worktree: true });
+  if (!seq.length || JSON.stringify(seq[seq.length - 1].data) !== JSON.stringify(data)) seq.push({ sha: read ? "WORKTREE" : UNREAD, date: todayStr, data, state: "ok", worktree: true });
 
   const versions = data.versions.map(normVersion);
   const curIds = new Set(versions.map(v => v.id));
@@ -680,7 +698,7 @@ export function loadVersions(dir, todayStr, windowDays = 14, quality = null) {
     draft: drafts[0] ? { ...viewDraft(drafts[0]), count: drafts.length } : null, drafts: drafts.map(viewDraft),
     lastRelease: released.filter(r => isDate(r.on)).map(r => r.on).sort().pop() || "", released,
     parking: (data.parking_lot || []).map(p => ({ id: clean(p.id), on: clean(p.on), idea: clean(p.idea), from: clean(p.from), taken_into: clean(p.taken_into) })),
-    mix, staleness, problems, ackable, committed: hist.length > 0,
+    mix, staleness, problems, ackable, committed: read ? hist.length > 0 : null,
     ...(planning ? { planning } : {}),
   };
 }

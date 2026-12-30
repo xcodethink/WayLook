@@ -90,6 +90,13 @@ enum ArchSeen {
         return Array((have + add).filter { now.timeIntervalSince($0.time) < 3 * recent }.suffix(200))
     }
 
+    /// Writes found further back in the record (LookBack), put in with the ones already kept. A record read a second time
+    /// gives the same ones again; those are left out.
+    static func earlier(_ found: [Action], _ have: [Action]) -> [Action] {
+        let known = Set(have.map(\.id))
+        return Array((found.filter { !known.contains($0.id) } + have).sorted { $0.time < $1.time }.suffix(200))
+    }
+
     /// What the structure page goes by: the writes of the last 20 minutes, however many commands came after them, and
     /// also the writes among the last forty actions, however old (a conversation that wrote and then went quiet).
     static func writes(wrote: [Action], actions: [Action], now: Date) -> [Action] {

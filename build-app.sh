@@ -4,7 +4,7 @@
 # The program inside keeps its build name, BoardApp; the app itself is WayLook.app.
 set -euo pipefail
 cd "$(dirname "$0")"
-swift build -c release 2>&1 | grep -E "error|warning: unre|Compiling|Build complete" | tail -20
+swift build -c release
 APP=build/WayLook.app
 mkdir -p "$APP/Contents/MacOS"
 cp .build/release/BoardApp "$APP/Contents/MacOS/BoardApp"
@@ -28,7 +28,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 <key>CFBundleIconFile</key><string>AppIcon</string>
 <key>NSHumanReadableCopyright</key><string>Copyright © 2026 xcodethink. Code under the MIT License; the WayLook name and icon are not licensed.</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>0.1.2</string>
+<key>CFBundleShortVersionString</key><string>0.1.3</string>
 <key>CFBundleVersion</key><string>1</string>
 <key>CFBundleDevelopmentRegion</key><string>zh_CN</string>
 <key>CFBundleLocalizations</key><array><string>zh-Hans</string><string>en</string><string>zh-Hant</string><string>ja</string><string>ko</string><string>es</string><string>fr</string><string>hi</string><string>ar</string></array>
