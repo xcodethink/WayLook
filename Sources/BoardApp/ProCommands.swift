@@ -93,7 +93,7 @@ enum ArchCommand: String, CaseIterable, Identifiable {
         switch self {
         // Signing off is also what the user does on the plan page. This one is the AI's check before that, and says so:
         // the AI's verdict that it can be accepted leaves the item waiting for the user's sign-off.
-        case .accept: return L("能不能收，一共几条标准、过了几条；没过的差什么；哪几处要你亲自看。这是 AI 先替你查一遍：看完报告，回计划页逐条打勾、点「通过」才算验收")
+        case .accept: return L("能不能收，一共几条标准、过了几条；没过的差什么；哪几处要你亲自看。这是 AI 先替你查一遍：看完报告，回「计划与提交」逐条打勾、点「通过」才算验收")
         case .bugs: return L("按严重排好的 bug，每个都能照着重现；哪些入口查了、哪些没查")
         case .simulate: return L("几种人里几种能办成事；最该先改的三处；每一步的截图或输出")
         case .security: return L("现在能不能放心给人用；每个漏洞怎么堵；十类覆盖表和权限表")

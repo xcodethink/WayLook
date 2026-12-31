@@ -67,7 +67,7 @@ enum ScriptRunner {
             } else if let m = match(#"^export\s+class\s+(\#(name))\b"#, line) {
                 exports.append(m[1]); lines[i] = String(line.dropFirst("export ".count))
             } else if match(#"^(import|export)\b"#, line) != nil {
-                throw Failure(text: "\(file):\(i + 1): the board runs only plain imports and exports; this form is not one: \(line.prefix(80))")
+                throw Failure(text: "\(file):\(i + 1): WayLook runs only plain imports and exports; this form is not one: \(line.prefix(80))")
             }
         }
         let body = lines.joined(separator: "\n")
@@ -198,7 +198,7 @@ private final class Run {
             if spec.hasPrefix("node:") || ["fs", "path", "child_process", "url"].contains(spec) {
                 let key = spec.hasPrefix("node:") ? String(spec.dropFirst(5)) : spec
                 let b = ctx.objectForKeyedSubscript("__builtins")!.objectForKeyedSubscript(key)!
-                return b.isUndefined ? fail("the board does not provide \(spec)") : b
+                return b.isUndefined ? fail("WayLook does not provide \(spec)") : b
             }
             guard spec.hasPrefix("./") || spec.hasPrefix("../") || spec.hasPrefix("/") else { return fail("cannot import \(spec)") }
             let file = realPath(ScriptRunner.resolved(spec, from: dir))

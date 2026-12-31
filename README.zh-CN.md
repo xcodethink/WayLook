@@ -240,7 +240,7 @@ defaults write io.wayjet.waylook planFolder ~/my-plan-rules/version      # 你�
 ```
 
 - `ruleRepos`：项目文件夹里只放给 AI 的规则的仓库，比如技能、智能体的定义。额度页把在这些仓库里的改动算作「规则与配置」，不算代码。只写文件夹名，不写路径。
-- `planFolder`：你自己那份版本计划规则和检查里的 `version` 文件夹。要复制整个 `plan` 文件夹，不能只复制 `plan/version`：`contract-status.mjs` 还要读 `../system/p1-tiers.mjs`。WayLook 改用这一份：用 macOS 自带的 JavaScript 引擎运行这一份里的 `contract-status.mjs`，在计划页运行它的 `plan-check.mjs`，「诊断」载入它的 `../system/p1-tiers.mjs`。所以只指向你信得过的那份。
+- `planFolder`：你自己那份版本计划规则和检查里的 `version` 文件夹。要复制整个 `plan` 文件夹，不能只复制 `plan/version`：`contract-status.mjs` 还要读 `../system/p1-tiers.mjs`。WayLook 改用这一份：用 macOS 自带的 JavaScript 引擎运行这一份里的 `contract-status.mjs`，在「计划与提交」里运行它的 `plan-check.mjs`，「诊断」载入它的 `../system/p1-tiers.mjs`。所以只指向你信得过的那份。
 
 想换回默认的，运行 `defaults delete io.wayjet.waylook ruleRepos`（或 `planFolder`）。
 

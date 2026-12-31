@@ -240,7 +240,7 @@ defaults write io.wayjet.waylook planFolder ~/my-plan-rules/version      # the v
 ```
 
 - `ruleRepos`: repositories in your projects folder that hold only instructions for the AI, such as skills or agent definitions. On the Allowance page, edits in them count as Rules and settings instead of code. Give folder names only, not paths.
-- `planFolder`: the `version` folder in your own copy of the version-plan rules and checks. Copy the whole `plan` folder, not only `plan/version`: `contract-status.mjs` also loads `../system/p1-tiers.mjs`. WayLook uses that copy instead: it runs the copy's `contract-status.mjs` with macOS's own JavaScript engine, runs its `plan-check.mjs` from the plan page, and loads its `../system/p1-tiers.mjs` for Diagnostics. So point it only at a copy you trust.
+- `planFolder`: the `version` folder in your own copy of the version-plan rules and checks. Copy the whole `plan` folder, not only `plan/version`: `contract-status.mjs` also loads `../system/p1-tiers.mjs`. WayLook uses that copy instead: it runs the copy's `contract-status.mjs` with macOS's own JavaScript engine, runs its `plan-check.mjs` from the Plan & commits tab, and loads its `../system/p1-tiers.mjs` for Diagnostics. So point it only at a copy you trust.
 
 To go back to the default, run `defaults delete io.wayjet.waylook ruleRepos` (or `planFolder`).
 
